@@ -62,7 +62,7 @@ class PaketController extends Controller
             'nama_paket' => [
                 'required',
                 'string',
-                'max:40',
+                'max:50',
                 \Illuminate\Validation\Rule::unique('ms_paket', 'nama_paket')
                     ->where('is_active', 1)
             ],
@@ -130,7 +130,7 @@ class PaketController extends Controller
             'nama_paket' => [
                 'required',
                 'string',
-                'max:40',
+                'max:60',
                 \Illuminate\Validation\Rule::unique('ms_paket', 'nama_paket')
                     ->where('is_active', 1)
                     ->ignore($id, 'id_paket'),

@@ -1,0 +1,321 @@
+/* ==========================================================
+   Play N Chill - gaya bersama halaman auth
+   Dipakai: login, register, lupa password, reset password,
+            verifikasi email
+   Lokasi : public/css/auth.css
+   ========================================================== */
+
+:root {
+  --purple-dark: #3a1fa8;
+  --purple: #7c4dff;
+  --purple-soft: #f5f3ff;
+  --purple-line: #ddd6fe;
+  --red: #e63946;
+  --red-soft: #fff0f0;
+  --green: #2f9e63;
+  --green-soft: #f0fff4;
+  --text: #333333;
+  --muted: #666666;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background-color: var(--purple-dark);
+  font-family: 'Nunito', sans-serif;
+  color: var(--text);
+  overflow-x: hidden;
+}
+
+/* Latar segitiga (path relatif terhadap public/css) */
+.bg-pattern {
+  position: fixed;
+  inset: 0;
+  background: url('../images/bg-segitiga.png') center / cover no-repeat;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* ---------- Kartu ---------- */
+.auth-card {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 460px;
+  padding: 40px 40px 36px;
+  background: #ffffff;
+  border-radius: 24px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+  animation: slideUp 0.5s ease both;
+}
+
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(30px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-card { animation: none; }
+}
+
+@media (max-width: 480px) {
+  .auth-card {
+    padding: 32px 22px 28px;
+    border-radius: 20px;
+  }
+}
+
+/* ---------- Logo ---------- */
+.auth-logo {
+  text-align: center;
+  margin-bottom: 28px;
+}
+
+.auth-logo img {
+  display: block;
+  width: 100%;
+  max-width: 240px;   /* atur di sini kalau logo terlalu besar/kecil */
+  height: auto;
+  margin: 0 auto;
+}
+
+/* ---------- Judul & deskripsi ---------- */
+.auth-title {
+  font-family: 'Fredoka One', cursive;
+  font-weight: 400;
+  font-size: 1.8rem;
+  color: var(--purple-dark);
+  text-align: center;
+  margin-bottom: 10px;
+}
+
+.auth-desc {
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.6;
+  margin-bottom: 26px;
+}
+
+/* ---------- Form ---------- */
+.input-group {
+  margin-bottom: 20px;
+}
+
+.field-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  color: var(--purple-dark);
+  font-weight: 700;
+  font-size: 1.02rem;
+}
+
+.field-label i {
+  width: 20px;
+  text-align: center;
+  font-size: 1.1rem;
+}
+
+.input-group input {
+  display: block;
+  width: 100%;
+  padding: 14px 16px;
+  border: 2px solid var(--purple);
+  border-radius: 12px;
+  font-family: 'Nunito', sans-serif;
+  font-size: 1rem;
+  color: var(--text);
+  background: #ffffff;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.input-group input::placeholder {
+  color: #b5b0cc;
+}
+
+.input-group input:focus {
+  border-color: var(--purple-dark);
+  box-shadow: 0 0 0 3px rgba(58, 31, 168, 0.14);
+}
+
+.input-group input.is-invalid {
+  border-color: var(--red);
+}
+
+.input-group input.is-invalid:focus {
+  box-shadow: 0 0 0 3px rgba(230, 57, 70, 0.15);
+}
+
+.error-msg {
+  margin-top: 6px;
+  color: var(--red);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+/* ---------- Alert ---------- */
+.alert {
+  margin-bottom: 20px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.alert-error {
+  background: var(--red-soft);
+  border: 1px solid var(--red);
+  color: var(--red);
+}
+
+.alert-success {
+  background: var(--green-soft);
+  border: 1px solid var(--green);
+  color: var(--green);
+}
+
+/* ---------- Tombol ---------- */
+.btn {
+  display: block;
+  width: 100%;
+  padding: 16px;
+  border: none;
+  border-radius: 12px;
+  font-family: 'Fredoka One', cursive;
+  font-size: 1.2rem;
+  letter-spacing: 2px;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.1s;
+}
+
+.btn-primary {
+  background: var(--purple);
+  color: #ffffff;
+  margin-top: 8px;
+}
+
+.btn-primary:hover { background: var(--purple-dark); }
+.btn-primary:active { transform: scale(0.98); }
+
+.btn:focus-visible,
+.btn-google:focus-visible {
+  outline: 3px solid rgba(124, 77, 255, 0.45);
+  outline-offset: 2px;
+}
+
+.btn-google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  padding: 14px;
+  background: #ffffff;
+  border: 2px solid #e0e0e0;
+  border-radius: 12px;
+  font-family: 'Nunito', sans-serif;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #444444;
+  text-decoration: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.btn-google:hover {
+  border-color: #aaaaaa;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.google-icon {
+  width: 22px;
+  height: 22px;
+}
+
+/* ---------- Tautan & pemisah ---------- */
+.forgot-link {
+  margin: 14px 0 22px;
+  text-align: right;
+  font-size: 0.88rem;
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+  color: #aaaaaa;
+  font-size: 0.9rem;
+}
+
+.divider::before,
+.divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #e0e0e0;
+}
+
+.auth-footer {
+  margin-top: 24px;
+  text-align: center;
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+
+.auth-card a:not(.btn):not(.btn-google) {
+  color: var(--purple);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.auth-card a:not(.btn):not(.btn-google):hover {
+  text-decoration: underline;
+}
+
+/* ---------- Halaman verifikasi email ---------- */
+.icon-circle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 18px;
+  background: linear-gradient(135deg, #ede9fe, var(--purple-line));
+  border-radius: 50%;
+}
+
+.icon-circle i {
+  font-size: 2rem;
+  color: var(--purple);
+}
+
+.info-box {
+  margin-bottom: 22px;
+  padding: 14px 16px;
+  background: var(--purple-soft);
+  border: 1px solid var(--purple-line);
+  border-radius: 12px;
+  font-size: 0.88rem;
+  line-height: 1.6;
+  color: #5b21b6;
+  text-align: left;
+}
+
+.info-box i {
+  margin-right: 6px;
+}

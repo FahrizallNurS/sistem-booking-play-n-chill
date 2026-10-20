@@ -8,7 +8,6 @@ $pendingBookingCount = \App\Models\TrTransaksi::where('status_sewa', 'ditahan')-
 // Pesanan F&B yang belum selesai (status Menunggu)
 $pendingFnbCount = \App\Models\TrPos::where('status_pesanan', 'Menunggu')->count();
 
-
 // =========================================================
 // 2. SIAPKAN MENU KELOLA BOOKING PINTAR
 // =========================================================
@@ -23,39 +22,28 @@ if ($pendingBookingCount > 0) {
     $menuKelolaBooking['label_color'] = 'danger badge-fnb-pending'; // Pakai animasi yang sama
 }
 
-
 // =========================================================
-// 3. SIAPKAN MENU F&B PINTAR (PARENT & SUBMENU)
+// 3. SIAPKAN MENU F&B PINTAR (TANPA DROPDOWN)
 // =========================================================
-$menuKelolaFnb = [
-    'text' => 'Kelola Transaksi F&B',
-    'url'  => 'admin/fb/transaksi',
+$menuDataProdukFnb = [
+    'text'   => 'Data Produk F&B',
+    'url'    => 'admin/fb/produk',
+    'icon'   => 'fas fa-fw fa-box',
+    'active' => ['admin/fb/produk*'],
 ];
 
-$menuKasirPos = [
-    'text'    => 'Kasir POS',
-    'icon'    => 'fas fa-fw fa-utensils',
-    'active'  => ['admin/fb*'],
+$menuTransaksiFnb = [
+    'text'   => 'Transaksi F&B',
+    'url'    => 'admin/fb/transaksi',
+    'icon'   => 'fas fa-fw fa-cash-register',
+    'active' => ['admin/fb/transaksi*'],
 ];
 
 if ($pendingFnbCount > 0) {
-    // Pasang badge di submenu
-    $menuKelolaFnb['label']       = $pendingFnbCount;
-    $menuKelolaFnb['label_color'] = 'danger badge-fnb-pending';
-    
-    // Pasang badge di menu induk (Kasir POS)
-    $menuKasirPos['label']        = $pendingFnbCount;
-    $menuKasirPos['label_color']  = 'danger badge-fnb-pending';
+    // Pasang badge langsung di menu Transaksi F&B (karena sudah tidak ada menu induk)
+    $menuTransaksiFnb['label']       = $pendingFnbCount;
+    $menuTransaksiFnb['label_color'] = 'danger badge-fnb-pending';
 }
-
-$menuKasirPos['submenu'] = [
-    [
-        'text' => 'Data Produk',
-        'url'  => 'admin/fb/produk',
-    ],
-    $menuKelolaFnb,
-];
-
 
 // =========================================================
 // 4. GABUNGKAN KE KONFIGURASI ADMIN LTE
@@ -67,13 +55,14 @@ config(['adminlte.menu' => array_merge(
         ['text' => 'Dashboard', 'url' => 'admin/dashboard', 'icon' => 'fas fa-fw fa-tachometer-alt', 'active' => ['admin/dashboard']],
         ['text' => 'Data Pelanggan', 'url' => 'admin/pelanggan', 'icon' => 'fas fa-fw fa-users'],
         
-        $menuKelolaBooking, // <--- Menu Kelola Booking Pintar masuk di sini
+        $menuKelolaBooking, 
         
         ['text' => 'Layanan & Ruangan', 'url' => 'admin/layanan', 'icon' => 'fas fa-fw fa-concierge-bell'],
         ['text' => 'Paket', 'url' => 'admin/paket', 'icon' => 'fas fa-fw fa-box'],
         
         ['header' => 'MANAJEMEN F&B'],
-        $menuKasirPos, // <--- Menu Kasir POS Pintar masuk di sini
+        $menuDataProdukFnb, 
+        $menuTransaksiFnb,  
         
         ['header' => 'KONTEN'],
         ['text' => 'Katalog Game', 'url' => 'admin/game', 'icon' => 'fas fa-fw fa-gamepad'],
@@ -152,8 +141,7 @@ config(['adminlte.menu' => array_merge(
             .then(data => {
                 // Update otomatis angka di masing-masing menu
                 updateBadgeNotif('Kelola Booking', data.booking);
-                updateBadgeNotif('Kelola Transaksi F&B', data.fnb);
-                updateBadgeNotif('Kasir POS', data.fnb);
+                updateBadgeNotif('Transaksi F&B', data.fnb); 
             })
             .catch(error => console.error('Gagal mengambil data notifikasi:', error));
     }
@@ -167,16 +155,13 @@ config(['adminlte.menu' => array_merge(
                 let badge = p.querySelector('.badge-fnb-pending');
 
                 if (count > 0) {
-                    // Jika ada antrean dan badgenya belum ada, ciptakan badgenya!
                     if (!badge) {
                         badge = document.createElement('span');
                         badge.className = 'right badge bg-danger badge-fnb-pending';
                         p.appendChild(badge);
                     }
-                    // Update angkanya secara real-time
                     badge.textContent = count;
                 } else {
-                    // Jika 0 (sudah diselesaikan semua), hapus badgenya
                     if (badge) {
                         badge.remove();
                     }

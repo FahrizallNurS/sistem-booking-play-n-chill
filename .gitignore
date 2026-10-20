@@ -23,3 +23,13 @@ yarn-error.log
 /.zed
 _ide_helper.php
 _ide_helper_models.php
+.ht.access
+.user.ini
+.php.ini
+.playnchill_jogja.zip
+.db_booking_pnc.sql
+*.zip
+*.sql
+php.ini
+.user.ini
+public/assets/struk/*.pdf

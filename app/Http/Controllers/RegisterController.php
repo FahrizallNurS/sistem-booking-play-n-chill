@@ -25,12 +25,13 @@ class RegisterController extends Controller
                 'not_regex:' . $suspiciousPattern
             ],
             'email'    => 'required|string|email:rfc,dns|max:30|unique:users,email',
-            'no_hp'    => 'required|string|max:15',
+            'no_hp'    => 'required|string|max:15|unique:users,no_hp',
             'password' => 'required|string|min:8'
         ], [
             'nama_pengguna.not_regex' => 'Input tidak valid.',
             'nama_pengguna.unique'    => 'Username sudah digunakan.',
             'email.unique'            => 'Email sudah terdaftar.',
+            'no_hp.unique'            => 'Nomor HP sudah terdaftar. Silakan gunakan nomor lain.',
             'password.min'            => 'Password minimal 8 karakter.',
         ]);
 
@@ -41,6 +42,7 @@ class RegisterController extends Controller
             'password'      => Hash::make($request->password),
             'role'          => 'pelanggan',
             'alamat'        => null,
+            'status'	    => '1',
         ]);
 
         Auth::login($user);

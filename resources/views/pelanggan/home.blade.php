@@ -3,8 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="icon" type="image/x-icon" href="{{ asset('images/logo_dumb.png') }}">
-    <title>Play N Chill</title> 
+    <link rel="icon" type="image/png" href="{{ asset('favicon.png') }}">
+    <title>Play N Chill Jogja</title>
+    <meta property="og:image" content="{{ asset('favicon.png') }}">
+    <meta property="og:title" content="Play N Chill Jogja">
+    <meta property="og:description" content="Semua ada dalam Satu Tempat. Nikmati hiburan tanpa perlu pindah tempat.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://unpkg.com/aos@2.3.1/dist/aos.css" rel="stylesheet">

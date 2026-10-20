@@ -3,27 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="google" content="notranslate">
   <title>Play N Chill | Daftar</title>
 
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;600;700&display=swap">
   <link rel="stylesheet" href="{{ asset('adminLTE/plugins/fontawesome-free/css/all.min.css') }}">
 
   <style>
-    *, *::before, *::after {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
       min-height: 100vh;
+      min-height: 100dvh;
       display: flex;
       align-items: center;
       justify-content: center;
+      padding: 24px 16px;
       background-color: #3a1fa8;
       font-family: 'Nunito', sans-serif;
-      overflow: hidden;
-      position: relative;
+      overflow-x: hidden;
     }
 
     .bg-pattern {
@@ -34,27 +32,8 @@
       background-repeat: no-repeat;
       background-size: cover;
       background-position: center;
-      opacity: 1.0;
       z-index: -1;
       pointer-events: none;
-    }
-
-    .shape-left-top {
-      position: fixed;
-      width: 100px; height: 130px;
-      background-color: #c8e600;
-      top: 160px; left: -20px;
-      clip-path: polygon(0% 20%, 100% 0%, 100% 80%, 0% 100%);
-      z-index: 0;
-    }
-
-    .shape-left-bottom {
-      position: fixed;
-      width: 120px; height: 110px;
-      background-color: #c8e600;
-      bottom: 80px; left: -10px;
-      clip-path: polygon(0% 20%, 100% 0%, 100% 80%, 0% 100%);
-      z-index: 0;
     }
 
     .login-box {
@@ -62,7 +41,7 @@
       z-index: 1;
       background: #ffffff;
       border-radius: 24px;
-      padding: 48px 40px 40px;
+      padding: 36px 40px;
       width: 100%;
       max-width: 460px;
       box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
@@ -74,33 +53,23 @@
       to   { opacity: 1; transform: translateY(0); }
     }
 
+    @media (prefers-reduced-motion: reduce) { .login-box { animation: none; } }
+    @media (max-width: 480px) { .login-box { padding: 28px 22px; border-radius: 20px; } }
+
+    /* LOGO: gambar diperbesar lalu area transparannya dipotong.
+       Atur height / max-width kalau perlu (sama seperti halaman login). */
     .login-logo {
-      text-align: center;
-      margin-bottom: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 190px;
+      margin-bottom: 24px;
+      overflow: hidden;
     }
 
-    .login-logo h1 {
-      font-family: 'Fredoka One', cursive;
-      font-size: 2.8rem;
-      color: #3a1fa8;
-      letter-spacing: 1px;
-      line-height: 1;
-    }
+    .login-logo img { flex-shrink: 0; width: 130%; max-width: 380px; height: auto; }
 
-    .login-logo h1 .n-icon {
-      display: inline-block;
-      background: linear-gradient(135deg, #ff6b35, #e63946);
-      color: white;
-      font-size: 2rem;
-      width: 48px; height: 48px;
-      border-radius: 12px;
-      line-height: 48px;
-      text-align: center;
-      vertical-align: middle;
-      margin: 0 4px;
-      transform: rotate(-5deg);
-      box-shadow: 3px 3px 0 rgba(0,0,0,0.15);
-    }
+    @media (max-width: 480px) { .login-logo { height: 170px; margin-bottom: 20px; } }
 
     .field-label {
       display: flex;
@@ -112,16 +81,12 @@
       margin-bottom: 8px;
     }
 
-    .field-label i {
-      font-size: 1.2rem;
-      color: #3a1fa8;
-    }
+    .field-label i { width: 20px; text-align: center; font-size: 1.15rem; color: #3a1fa8; }
 
-    .input-group {
-      margin-bottom: 20px;
-    }
+    .input-group { margin-bottom: 20px; }
 
     .input-group input {
+      display: block;
       width: 100%;
       padding: 14px 16px;
       border: 2px solid #7c4dff;
@@ -131,25 +96,33 @@
       outline: none;
       transition: border-color 0.2s, box-shadow 0.2s;
       color: #333;
+      background: #ffffff;
     }
 
-    .input-group input:focus {
-      border-color: #3a1fa8;
-      box-shadow: 0 0 0 3px rgba(58, 31, 168, 0.12);
+    .input-group input:focus { border-color: #3a1fa8; box-shadow: 0 0 0 3px rgba(58, 31, 168, 0.14); }
+    .input-group input.is-invalid { border-color: #e63946; }
+    .input-group input.is-invalid:focus { box-shadow: 0 0 0 3px rgba(230, 57, 70, 0.15); }
+
+    .input-group input:-webkit-autofill,
+    .input-group input:-webkit-autofill:focus {
+      -webkit-box-shadow: 0 0 0 1000px #ffffff inset;
+      -webkit-text-fill-color: #333;
     }
 
-    .input-group input.is-invalid {
-      border-color: #e63946;
-    }
+    .error-msg { color: #e63946; font-size: 0.85rem; font-weight: 700; margin-top: 6px; }
 
-    .error-msg {
+    .alert-error {
+      background: #fff0f0;
+      border: 1px solid #e63946;
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 20px;
       color: #e63946;
-      font-size: 0.85rem;
-      margin-top: 6px;
-      font-weight: 700;
+      font-size: 0.9rem;
     }
 
     .btn-login {
+      display: block;
       width: 100%;
       padding: 16px;
       background: #7c4dff;
@@ -162,24 +135,14 @@
       cursor: pointer;
       transition: background 0.2s, transform 0.1s;
       margin-top: 8px;
-      margin-bottom: 20px;
     }
 
     .btn-login:hover { background: #3a1fa8; }
     .btn-login:active { transform: scale(0.98); }
+    .btn-login:focus-visible { outline: 3px solid rgba(124, 77, 255, 0.45); outline-offset: 2px; }
 
-    .register-link {
-      text-align: center;
-      font-size: 0.95rem;
-      color: #666;
-    }
-
-    .register-link a {
-      color: #7c4dff;
-      font-weight: 700;
-      text-decoration: none;
-    }
-
+    .register-link { text-align: center; font-size: 0.95rem; color: #666; margin-top: 24px; }
+    .register-link a { color: #7c4dff; font-weight: 700; text-decoration: none; }
     .register-link a:hover { text-decoration: underline; }
   </style>
 </head>
@@ -190,14 +153,12 @@
 <div class="login-box">
 
   <div class="login-logo">
-    <h1>Play <span class="n-icon">N</span> Chill</h1>
+    <img src="{{ asset('assets/logo.png') }}" alt="Play N Chill">
   </div>
 
-  @if ($errors->any())
-    <div style="background:#fff0f0;border:1px solid #e63946;border-radius:10px;
-                padding:12px 16px;margin-bottom:20px;color:#e63946;font-size:0.9rem;">
-      {{ $errors->first() }}
-    </div>
+  {{-- Banner hanya untuk error di luar field form (hindari pesan dobel) --}}
+  @if ($errors->any() && !$errors->has('nama_pengguna') && !$errors->has('email') && !$errors->has('no_hp') && !$errors->has('password'))
+    <div class="alert-error">{{ $errors->first() }}</div>
   @endif
 
   <form action="{{ route('register.post') }}" method="POST">
@@ -208,10 +169,14 @@
         <i class="fas fa-user"></i>
         <span>Username</span>
       </div>
-      <input type="text" name="nama_pengguna"
+      <input
+        type="text"
+        name="nama_pengguna"
         value="{{ old('nama_pengguna') }}"
         class="{{ $errors->has('nama_pengguna') ? 'is-invalid' : '' }}"
-        required>
+        autocomplete="username"
+        required
+      >
       @error('nama_pengguna')
         <div class="error-msg">{{ $message }}</div>
       @enderror
@@ -222,10 +187,14 @@
         <i class="fas fa-envelope"></i>
         <span>Email</span>
       </div>
-      <input type="email" name="email"
+      <input
+        type="email"
+        name="email"
         value="{{ old('email') }}"
         class="{{ $errors->has('email') ? 'is-invalid' : '' }}"
-        required>
+        autocomplete="email"
+        required
+      >
       @error('email')
         <div class="error-msg">{{ $message }}</div>
       @enderror
@@ -236,10 +205,15 @@
         <i class="fas fa-phone"></i>
         <span>Nomor Telepon</span>
       </div>
-      <input type="text" name="no_hp"
+      <input
+        type="tel"
+        name="no_hp"
         value="{{ old('no_hp') }}"
         class="{{ $errors->has('no_hp') ? 'is-invalid' : '' }}"
-        required>
+        inputmode="numeric"
+        autocomplete="tel"
+        required
+      >
       @error('no_hp')
         <div class="error-msg">{{ $message }}</div>
       @enderror
@@ -250,9 +224,13 @@
         <i class="fas fa-lock"></i>
         <span>Password</span>
       </div>
-      <input type="password" name="password"
+      <input
+        type="password"
+        name="password"
         class="{{ $errors->has('password') ? 'is-invalid' : '' }}"
-        required>
+        autocomplete="new-password"
+        required
+      >
       @error('password')
         <div class="error-msg">{{ $message }}</div>
       @enderror
@@ -267,7 +245,5 @@
 
 </div>
 
-<script src="{{ asset('adminLTE/plugins/jquery/jquery.min.js') }}"></script>
-<script src="{{ asset('adminLTE/plugins/bootstrap/js/bootstrap.bundle.min.js') }}"></script>
 </body>
 </html>

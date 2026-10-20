@@ -71,7 +71,7 @@
             <div class="form-group">
                 <label>Nama Paket</label>
                 <input type="text" name="nama_paket" class="form-control @error('nama_paket') is-invalid @enderror"
-                    required maxlength="40"
+                    required maxlength="60"
                     value="{{ old('nama_paket', $paket->nama_paket) }}">
                 @error('nama_paket')
                     <div class="invalid-feedback">{{ $message }}</div>
@@ -234,7 +234,7 @@
                             <option value="">-- Pilih Hari --</option>
                             <option value="harian" {{ old('tipe_hari') === 'harian' ? 'selected' : '' }}>Harian (Senin - Kamis)</option>
                             <option value="akhir_pekan" {{ old('tipe_hari') === 'akhir_pekan' ? 'selected' : '' }}>Akhir Pekan (Jumat - Minggu)</option>
-                            <option value="liburan" {{ old('tipe_hari') === 'liburan' ? 'selected' : '' }}>Liburan (Senin - Minggu, sepanjang periode aktif)</option>
+                            <option value="liburan" {{ old('tipe_hari') === 'liburan' ? 'selected' : '' }}>All Day (Senin - Minggu)</option>
                         </select>
                         @error('tipe_hari', 'tambahHarga')
                             <div class="invalid-feedback d-block">{{ $message }}</div>
