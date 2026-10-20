@@ -13,8 +13,14 @@ class TrTransaksi extends Model
     // Prefix kode booking untuk cabang ini (statis, belum multi-cabang)
     const PREFIX_KODE_SEWA = 'PNC01';
 
+    public const MAX_JUMLAH_SESI = 4;
+
+    protected $casts = [
+        'jumlah_sesi' => 'integer',
+    ];
+
     protected $fillable = [
-    'id_penetapan_harga', 'id_pengguna', 'id_admin', 'kode_sewa',
+    'id_penetapan_harga', 'jumlah_sesi', 'id_pengguna', 'id_admin', 'kode_sewa',
     'waktu_mulai', 'waktu_selesai', 'total_harga',
     'opsi_pembayaran', 'metode_pembayaran', 'jumlah_dp', 'status_sewa',
     'status_pembayaran', 'catatan_pembayaran', 'sisa_bayar',
@@ -34,6 +40,20 @@ class TrTransaksi extends Model
     public function penetapanHarga()
     {
         return $this->belongsTo(PenetapanHarga::class, 'id_penetapan_harga', 'id_penetapan_harga');
+    }
+
+    
+    public function getDurasiTotalJamAttribute(): int
+    {
+        $durasiPerSesi = $this->penetapanHarga?->durasi_jam;
+
+        if ($durasiPerSesi === null) {
+            throw new \LogicException(
+                'Durasi paket tidak tersedia untuk transaksi ini.'
+            );
+        }
+
+        return (int) $durasiPerSesi * (int) ($this->jumlah_sesi ?? 1);
     }
 
     public function pengguna()

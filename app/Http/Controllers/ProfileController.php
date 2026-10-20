@@ -57,10 +57,14 @@ class ProfileController extends Controller
             ->orderBy('created_at', 'desc')
             ->get();
 
-        $totalJam = \App\Models\TrTransaksi::join('penetapan_harga', 'tr_transaksi.id_penetapan_harga', '=', 'penetapan_harga.id_penetapan_harga')
-            ->where('tr_transaksi.id_pengguna', $user->id_pengguna)
-            ->whereIn('tr_transaksi.status_sewa', ['dikonfirmasi', 'selesai'])
-            ->sum('penetapan_harga.durasi_jam');
+        // Gunakan accessor transaksi agar booking multi-sesi dihitung penuh.
+        // Batasi kolom dan eager-load durasi paket untuk menghindari N+1 query.
+        $totalJam = \App\Models\TrTransaksi::query()
+            ->with('penetapanHarga:id_penetapan_harga,durasi_jam')
+            ->where('id_pengguna', $user->id_pengguna)
+            ->whereIn('status_sewa', ['dikonfirmasi', 'selesai'])
+            ->get(['id_transaksi', 'id_penetapan_harga', 'jumlah_sesi'])
+            ->sum(fn ($booking) => $booking->durasi_total_jam);
 
         $sisaDetik = 0;
         if ($bookingAktif && $bookingAktif->status_sewa === 'ditahan') {

@@ -161,13 +161,18 @@ $(document).ready(function () {
     const storeUrl = "{{ route('admin.booking.manual.store') }}";
     const cekJadwalUrl = "{{ route('admin.booking.cek-jadwal') }}";
     const csrfToken = "{{ csrf_token() }}";
-
-    let selectedPricing = null; 
+    
+    // State utama pilihan dan request asinkron.
+    let selectedPricing = null;
     let isJadwalAman = false;
-
-    // Token guard buat cegah race condition dari request yang saling susul-menyusul
     let paketRequestToken = 0;
+    let durasiRequestToken = 0;
     let jadwalRequestToken = 0;
+    let jadwalTerverifikasi = null;
+    let jadwalDebounceTimer = null;
+    let jadwalRequestAktif = null;
+
+    const JADWAL_DEBOUNCE_MS = 300;
 
     const tipeHariLabels = {
         'harian':      'Senin - Kamis',
@@ -179,6 +184,155 @@ $(document).ready(function () {
         return tipeHariLabels[raw] || raw;
     }
 
+    // ================= Jumlah Sesi Booking =================
+    // Satu state untuk stepper; DOM hanya mengikuti state tersebut.
+    const uiSesi = {
+        area: $('#booking-sesi-area'),
+        input: $('#jumlah_sesi'),
+        angka: $('#booking-sesi-angka'),
+        kurang: $('#booking-sesi-kurang'),
+        tambah: $('#booking-sesi-tambah'),
+        durasi: $('#booking-total-durasi'),
+        harga: $('#booking-total-harga'),
+    };
+
+    const maxJumlahSesi = Number(uiSesi.area.attr('data-max-sesi'));
+
+    if (!Number.isInteger(maxJumlahSesi) || maxJumlahSesi < 1) {
+        throw new Error('Konfigurasi jumlah sesi tidak valid (data-max-sesi).');
+    }
+
+    let jumlahSesi = 1;
+
+    function durasiTotal() {
+        return selectedPricing
+            ? Number(selectedPricing.durasi_jam) * jumlahSesi
+            : 0;
+    }
+
+    function hargaTotal() {
+        return selectedPricing
+            ? Number(selectedPricing.harga) * jumlahSesi
+            : 0;
+    }
+
+    // Render saja: fungsi ini tidak mengubah state maupun memanggil AJAX.
+    function renderJumlahSesi() {
+        const adaPilihan = selectedPricing !== null;
+
+        uiSesi.area.toggleClass('d-none', !adaPilihan);
+        uiSesi.input.val(jumlahSesi);
+        uiSesi.angka.text(jumlahSesi);
+        uiSesi.kurang.prop('disabled', !adaPilihan || jumlahSesi <= 1);
+        uiSesi.tambah.prop('disabled', !adaPilihan || jumlahSesi >= maxJumlahSesi);
+
+        uiSesi.durasi.text(adaPilihan ? `${durasiTotal()} Jam` : '-');
+        uiSesi.harga.text(
+            adaPilihan ? `Rp ${hargaTotal().toLocaleString('id-ID')}` : '-'
+        );
+    }
+
+    // Semua jalur pengecekan memakai data yang sama, termasuk durasi total.
+    function dataCekJadwal() {
+        const ruangan = $('#select_ruangan').val();
+        const waktuMulai = $('#waktu_mulai').val();
+        const durasi = durasiTotal();
+
+        if (!ruangan || !waktuMulai || !Number.isInteger(durasi) || durasi < 1) {
+            return null;
+        }
+
+        return { ruangan, waktu_mulai: waktuMulai, durasi_jam: durasi };
+    }
+
+    function jadwalAmanUntukPilihanAktif() {
+        const data = dataCekJadwal();
+        return data !== null &&
+            isJadwalAman &&
+            jadwalTerverifikasi === JSON.stringify(data);
+    }
+
+    // Menggugurkan request/timer lama, baik ketika opsi berubah maupun saat reset.
+    function invalidasiJadwal() {
+        jadwalRequestToken += 1;
+        isJadwalAman = false;
+        jadwalTerverifikasi = null;
+
+        if (jadwalDebounceTimer !== null) {
+            clearTimeout(jadwalDebounceTimer);
+            jadwalDebounceTimer = null;
+        }
+
+        if (jadwalRequestAktif && jadwalRequestAktif.readyState !== 4) {
+            jadwalRequestAktif.abort();
+        }
+        jadwalRequestAktif = null;
+
+        $('#jadwal-feedback').remove();
+        $('#waktu_mulai').removeClass('is-valid is-invalid');
+    }
+
+    // Kirim hanya setelah pilihan stabil selama beberapa ratus milidetik.
+    function jadwalkanCekJadwal() {
+        invalidasiJadwal();
+
+        if (!dataCekJadwal()) {
+            return;
+        }
+
+        jadwalDebounceTimer = setTimeout(function () {
+            jadwalDebounceTimer = null;
+            checkJadwalRealtime();
+        }, JADWAL_DEBOUNCE_MS);
+    }
+
+    // Satu pintu untuk merender, memperbarui preview, dan mengatur validitas jadwal.
+    function sinkronkanDurasi({ cekJadwal = false } = {}) {
+        renderJumlahSesi();
+        updateWaktuSelesaiPreview();
+
+        if (cekJadwal) {
+            jadwalkanCekJadwal();
+        } else {
+            invalidasiJadwal();
+        }
+    }
+
+    function resetJumlahSesi() {
+        jumlahSesi = 1;
+    }
+
+    function resetPilihanDurasi() {
+        selectedPricing = null;
+        resetJumlahSesi();
+        $('#id_penetapan_harga').val('');
+        sinkronkanDurasi();
+    }
+
+    function aturJumlahSesi(nilaiBaru) {
+        if (!selectedPricing || !Number.isInteger(nilaiBaru)) {
+            return;
+        }
+
+        const nilaiValid = Math.max(1, Math.min(maxJumlahSesi, nilaiBaru));
+        if (nilaiValid === jumlahSesi) {
+            return;
+        }
+
+        jumlahSesi = nilaiValid;
+        sinkronkanDurasi({ cekJadwal: true });
+    }
+
+    uiSesi.kurang.on('click', function () {
+        aturJumlahSesi(jumlahSesi - 1);
+    });
+
+    uiSesi.tambah.on('click', function () {
+        aturJumlahSesi(jumlahSesi + 1);
+    });
+
+    renderJumlahSesi();
+
     // ================= Toggle Metode Pembayaran =================
     $('.btn-payment-option').on('click', function () {
         $('.btn-payment-option').removeClass('active-payment');
@@ -189,14 +343,11 @@ $(document).ready(function () {
     // ================= Fetch kombinasi durasi+tipe_hari+harga saat Ruangan/Paket berubah =================
     function muatOpsiDurasi() {
         const idRuangan = $('#select_ruangan').val();
-        const idPaket   = $('#select_paket').val();
-
-        selectedPricing = null;
-        $('#id_penetapan_harga').val('');
-        $('#waktu_selesai_preview').val('-');
-        isJadwalAman = false; 
-
+        const idPaket = $('#select_paket').val();
         const container = $('#durasi-options');
+        const requestToken = ++durasiRequestToken;
+
+        resetPilihanDurasi();
         container.empty();
 
         if (!idRuangan || !idPaket) {
@@ -208,6 +359,8 @@ $(document).ready(function () {
 
         $.getJSON(penetapanHargaUrl, { ruangan: idRuangan, paket: idPaket })
             .done(function (res) {
+                if (requestToken !== durasiRequestToken) return;
+
                 container.empty();
 
                 if (!res.options || res.options.length === 0) {
@@ -233,22 +386,25 @@ $(document).ready(function () {
                 });
             })
             .fail(function () {
+                if (requestToken !== durasiRequestToken) return;
                 container.html('<small class="text-danger">Gagal memuat data harga. Coba lagi.</small>');
             });
     }
 
     // ================= Reset Paket & Durasi (dipakai ulang di beberapa tempat) =================
     function resetPaketDanDurasi(placeholderPaket) {
-        const selectPaket = $('#select_paket');
-        selectPaket.prop('disabled', true).empty().append('<option value="">' + placeholderPaket + '</option>');
+        // Batalkan pengaruh respons opsi harga yang masih dalam perjalanan.
+        durasiRequestToken += 1;
+        resetPilihanDurasi();
 
-        $('#durasi-options').html('<small class="text-muted">Pilih ruangan, waktu mulai &amp; paket terlebih dahulu.</small>');
-        selectedPricing = null;
-        $('#id_penetapan_harga').val('');
-        $('#waktu_selesai_preview').val('-');
-        $('#jadwal-feedback').remove();
-        $('#waktu_mulai').removeClass('is-valid is-invalid');
-        isJadwalAman = false;
+        $('#select_paket')
+            .prop('disabled', true)
+            .empty()
+            .append($('<option></option>').val('').html(placeholderPaket));
+
+        $('#durasi-options').html(
+            '<small class="text-muted">Pilih ruangan, waktu mulai &amp; paket terlebih dahulu.</small>'
+        );
     }
 
     // ================= Fetch Paket berdasarkan Ruangan + Waktu Mulai =================
@@ -256,6 +412,7 @@ $(document).ready(function () {
         const idRuangan  = $('#select_ruangan').val();
         const waktuMulai = $('#waktu_mulai').val();
         const selectPaket = $('#select_paket');
+        const requestToken = ++paketRequestToken;
 
         resetPaketDanDurasi('Pilih ruangan &amp; waktu mulai dahulu');
 
@@ -264,8 +421,6 @@ $(document).ready(function () {
         }
 
         selectPaket.prop('disabled', true).empty().append('<option value="">Memuat paket...</option>');
-
-        const requestToken = ++paketRequestToken;
 
         $.getJSON(getPaketUrl, { ruangan: idRuangan, waktu_mulai: waktuMulai })
             .done(function (res) {
@@ -295,22 +450,31 @@ $(document).ready(function () {
 
     $('#select_paket').on('change', muatOpsiDurasi);
 
-    $(document).on('click', '.btn-durasi-option', function () {
+    $('#durasi-options').on('click', '.btn-durasi-option', function () {
+        const $kartu = $(this);
+        const idHarga = String($kartu.data('id'));
+
+        // Klik kartu aktif: jumlah sesi tidak berubah.
+        if (
+            selectedPricing &&
+            String(selectedPricing.id_penetapan_harga) === idHarga
+        ) {
+            return;
+        }
+
         $('.btn-durasi-option').removeClass('active-durasi');
-        $(this).addClass('active-durasi');
+        $kartu.addClass('active-durasi');
 
         selectedPricing = {
-            id_penetapan_harga: $(this).data('id'),
-            durasi_jam: $(this).data('durasi'),
-            tipe_hari: $(this).data('tipe-hari'),
-            harga: $(this).data('harga'),
+            id_penetapan_harga: $kartu.data('id'),
+            durasi_jam: $kartu.data('durasi'),
+            tipe_hari: $kartu.data('tipe-hari'),
+            harga: $kartu.data('harga'),
         };
 
-
-        $('#id_penetapan_harga').val($(this).data('id'));
-
-        updateWaktuSelesaiPreview();
-        checkJadwalRealtime(); 
+        $('#id_penetapan_harga').val(idHarga);
+        resetJumlahSesi();
+        sinkronkanDurasi({ cekJadwal: true });
     });
 
     // ================= Preview Waktu Selesai =================
@@ -322,7 +486,7 @@ $(document).ready(function () {
         }
 
         const mulai = new Date(waktuMulai);
-        mulai.setHours(mulai.getHours() + parseInt(selectedPricing.durasi_jam, 10));
+        mulai.setHours(mulai.getHours() + durasiTotal());
 
         const pad = n => String(n).padStart(2, '0');
         const formatted = pad(mulai.getDate()) + '/' + pad(mulai.getMonth() + 1) + '/' + mulai.getFullYear() +
@@ -332,59 +496,91 @@ $(document).ready(function () {
     }
 
     // ================= Handler waktu_mulai TUNGGAL (satu-satunya sumber kebenaran) =================
-    $('#waktu_mulai').on('change', function () {
-        muatOpsiPaket();
-        updateWaktuSelesaiPreview();
-        checkJadwalRealtime();
-    });
+    $('#waktu_mulai').on('change', muatOpsiPaket);
 
-    // ================= FUNGSI CEK JADWAL REAL-TIME =================
+    // ================= Cek Jadwal Realtime =================
+    // Respon server hanya valid untuk data request yang persis sama.
+    function tampilkanFeedbackJadwal($container, tipe, pesan) {
+        const tampilan = {
+            info: { kelas: 'text-info', ikon: 'fa-spinner fa-spin' },
+            sukses: { kelas: 'text-success', ikon: 'fa-check-circle' },
+            gagal: { kelas: 'text-danger', ikon: 'fa-exclamation-triangle' },
+            bentrok: { kelas: 'text-danger', ikon: 'fa-times-circle' },
+        }[tipe];
+
+        const $pesan = $('<span></span>').addClass(tampilan.kelas);
+        $pesan.append($('<i></i>').addClass(`fas ${tampilan.ikon} mr-1`));
+        $pesan.append(document.createTextNode(pesan));
+        $container.empty().append($pesan);
+    }
+
     function checkJadwalRealtime() {
-        const idRuangan = $('#select_ruangan').val();
-        const waktuMulai = $('#waktu_mulai').val();
-        const durasi = selectedPricing ? selectedPricing.durasi_jam : null;
+        const data = dataCekJadwal();
+        invalidasiJadwal();
 
-        $('#jadwal-feedback').remove();
-
-        const requestToken = ++jadwalRequestToken;
-
-        if (!idRuangan || !waktuMulai || !durasi) {
-            isJadwalAman = false;
-            $('#waktu_mulai').removeClass('is-valid is-invalid');
+        if (!data) {
             return;
         }
 
-        const inputContainer = $('#waktu_mulai').parent();
-        const feedbackContainer = $('<div id="jadwal-feedback" class="mt-2" style="font-size: 0.85rem; font-weight: 600;"></div>');
-        inputContainer.append(feedbackContainer);
-        
-        feedbackContainer.html('<span class="text-info"><i class="fas fa-spinner fa-spin mr-1"></i> Mengecek ketersediaan jadwal...</span>');
-        isJadwalAman = false; 
+        const requestToken = jadwalRequestToken;
+        const identitasRequest = JSON.stringify(data);
+        const $inputWaktu = $('#waktu_mulai');
+        const $feedback = $('<div id="jadwal-feedback" class="mt-2"></div>')
+            .css({ fontSize: '0.85rem', fontWeight: 600 });
 
-        $.ajax({
+        $inputWaktu.parent().append($feedback);
+        tampilkanFeedbackJadwal($feedback, 'info', ' Mengecek ketersediaan jadwal...');
+
+        jadwalRequestAktif = $.ajax({
             url: cekJadwalUrl,
             type: 'GET',
-            data: { ruangan: idRuangan, waktu_mulai: waktuMulai, durasi_jam: durasi },
+            data: data,
             success: function (res) {
-                if (requestToken !== jadwalRequestToken) return; // response basi, abaikan
-
-                if (res.tersedia === false) {
-                    feedbackContainer.html('<span class="text-danger"><i class="fas fa-times-circle mr-1"></i> ' + res.pesan + '</span>');
-                    $('#waktu_mulai').addClass('is-invalid').removeClass('is-valid');
-                    isJadwalAman = false;
-                } else {
-                    feedbackContainer.html('<span class="text-success"><i class="fas fa-check-circle mr-1"></i> Jadwal tersedia dan aman digunakan.</span>');
-                    $('#waktu_mulai').addClass('is-valid').removeClass('is-invalid');
-                    isJadwalAman = true;
-                }
-            },
-            error: function () {
                 if (requestToken !== jadwalRequestToken) return;
 
-                feedbackContainer.html('<span class="text-danger"><i class="fas fa-exclamation-triangle mr-1"></i> Gagal terhubung ke server.</span>');
-                $('#waktu_mulai').removeClass('is-valid is-invalid');
+                // Tangani perubahan form, termasuk perubahan yang belum memicu event.
+                if (JSON.stringify(dataCekJadwal()) !== identitasRequest) {
+                    invalidasiJadwal();
+                    return;
+                }
+
+                if (res && res.tersedia === true) {
+                    isJadwalAman = true;
+                    jadwalTerverifikasi = identitasRequest;
+                    tampilkanFeedbackJadwal($feedback, 'sukses', ' Jadwal tersedia dan aman digunakan.');
+                    $inputWaktu.addClass('is-valid').removeClass('is-invalid');
+                    return;
+                }
+
                 isJadwalAman = false;
-            }
+                jadwalTerverifikasi = null;
+                $inputWaktu.removeClass('is-valid');
+
+                if (res && res.tersedia === false) {
+                    tampilkanFeedbackJadwal(
+                        $feedback,
+                        'bentrok',
+                        ' ' + (typeof res.pesan === 'string' ? res.pesan : 'Jadwal tidak tersedia.')
+                    );
+                    $inputWaktu.addClass('is-invalid');
+                } else {
+                    tampilkanFeedbackJadwal($feedback, 'gagal', ' Respons pengecekan jadwal tidak valid.');
+                    $inputWaktu.removeClass('is-invalid');
+                }
+            },
+            error: function (_xhr, status) {
+                if (requestToken !== jadwalRequestToken || status === 'abort') return;
+
+                isJadwalAman = false;
+                jadwalTerverifikasi = null;
+                tampilkanFeedbackJadwal($feedback, 'gagal', ' Gagal terhubung ke server.');
+                $inputWaktu.removeClass('is-valid is-invalid');
+            },
+            complete: function () {
+                if (requestToken === jadwalRequestToken) {
+                    jadwalRequestAktif = null;
+                }
+            },
         });
     }
 
@@ -423,8 +619,8 @@ $(document).ready(function () {
             tampilkanAlert('danger', 'Silakan isi waktu mulai.');
             return false;
         }
-        if (!isJadwalAman) {
-            tampilkanAlert('danger', 'Jadwal yang dipilih bentrok. Silakan ganti Waktu Mulai dengan jam yang tersedia.');
+        if (!jadwalAmanUntukPilihanAktif()) {
+            tampilkanAlert('danger', 'Jadwal belum terverifikasi tersedia. Tunggu pengecekan selesai atau pilih waktu lain.');
             return false;
         }
         if (!$('#metode_pembayaran').val()) {
@@ -455,10 +651,10 @@ $(document).ready(function () {
         }
 
         $('#rincian-waktu-selesai').text($('#waktu_selesai_preview').val());
-        $('#rincian-durasi').text(selectedPricing.durasi_jam + ' Jam');
+        $('#rincian-durasi').text(durasiTotal() + ' Jam');
         $('#rincian-tipe-hari').text(selectedPricing.tipe_hari);
-        $('#rincian-total-harga').text('Rp ' + Number(selectedPricing.harga).toLocaleString('id-ID'));
-        $('#rincian-grand-total').text('Rp ' + Number(selectedPricing.harga).toLocaleString('id-ID'));
+        $('#rincian-total-harga').text('Rp ' + hargaTotal().toLocaleString('id-ID'));
+        $('#rincian-grand-total').text('Rp ' + hargaTotal().toLocaleString('id-ID'));
         $('#detail-metode-bayar').text($('#metode_pembayaran').val());
     }
 
@@ -499,9 +695,9 @@ $(document).ready(function () {
             paket: $('#select_paket option:selected').text(),
             waktuMulai: waktuMulaiFormatted,
             waktuSelesai: $('#waktu_selesai_preview').val(),
-            durasi: selectedPricing ? selectedPricing.durasi_jam : '-',
+            durasi: selectedPricing ? durasiTotal() : '-',
             tipeHari: selectedPricing ? labelTipeHari(selectedPricing.tipe_hari) : '-',
-            totalHarga: selectedPricing ? (parseInt(selectedPricing.harga, 10) || 0) : 0,
+            totalHarga: hargaTotal(),
             sisaBayar: 0, 
             metodeBayar: $('#metode_pembayaran').val() || '-',
         };
@@ -528,6 +724,10 @@ $(document).ready(function () {
             return;
         }
 
+        if (!validasiForm()) {
+            return;
+        }
+
         if (typeof window.validasiRincianPembayaranSiap === 'function' && !window.validasiRincianPembayaranSiap()) {
             return;
         }
@@ -544,6 +744,7 @@ $(document).ready(function () {
             ruangan: $('#select_ruangan').val(),
             paket: $('#select_paket').val(),
             id_penetapan_harga: $('#id_penetapan_harga').val(),
+            jumlah_sesi: jumlahSesi,
             waktu_mulai: $('#waktu_mulai').val(),
             metode_pembayaran: $('#metode_pembayaran').val(),
             uang_diterima: (typeof window.getRincianUangDiterima === 'function') ? window.getRincianUangDiterima() : null,
@@ -590,6 +791,7 @@ $(document).ready(function () {
     };
 
     function resetForm() {
+        paketRequestToken += 1;
         $('input[name="nama_pelanggan"]').val('');
         $('input[name="no_telp"]').val('');
         $('input[name="email"]').val('');
@@ -597,7 +799,8 @@ $(document).ready(function () {
         resetPaketDanDurasi('Pilih ruangan &amp; waktu mulai dahulu');
         $('#waktu_mulai').val('');
         $('.btn-payment-option').removeClass('active-payment');
-        $('#metode_pembayaran').val(''); $('#catatan').val('');
+        $('#metode_pembayaran').val('');
+        $('#catatan').val('');
     }
 
 });

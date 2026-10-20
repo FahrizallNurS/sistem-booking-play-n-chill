@@ -36,9 +36,50 @@ class BookingService
             }
 
             $ph->loadMissing('paket');
+            
+            $jumlahSesi = filter_var(
+                $data['jumlah_sesi'] ?? 1,
+                FILTER_VALIDATE_INT,
+                [
+                    'options' => [
+                        'min_range' => 1,
+                        'max_range' => TrTransaksi::MAX_JUMLAH_SESI,
+                    ],
+                ]
+            );
 
-            $waktuMulai   = Carbon::createFromFormat('Y-m-d\TH:i', $data['waktu_mulai']);
-            $waktuSelesai = $waktuMulai->copy()->addHours($ph->durasi_jam);
+            if ($jumlahSesi === false) {
+                throw ValidationException::withMessages([
+                    'jumlah_sesi' => 'Jumlah sesi harus antara 1 sampai '
+                        . TrTransaksi::MAX_JUMLAH_SESI . '.',
+                ]);
+            }
+
+            
+            $calonTransaksi = new TrTransaksi([
+                'id_penetapan_harga' => $ph->id_penetapan_harga,
+                'jumlah_sesi' => $jumlahSesi,
+            ]);
+
+            $calonTransaksi->setRelation('penetapanHarga', $ph);
+
+            $durasiTotalJam = $calonTransaksi->durasi_total_jam;
+
+            $waktuMulai = Carbon::createFromFormat(
+                'Y-m-d\TH:i',
+                $data['waktu_mulai']
+            );
+
+            $waktuSelesai = $waktuMulai->copy()->addHours($durasiTotalJam);
+            
+            if ($ph->harga === null || (int) $ph->harga < 0) {
+                throw ValidationException::withMessages([
+                    'id_penetapan_harga' => 'Harga paket tidak valid.',
+                ]);
+            }
+
+            $totalHargaBooking = (int) $ph->harga * $jumlahSesi;
+
             $noTelp = trim($data['no_telp'] ?? '');
 
             if ($noTelp !== '') {
@@ -80,12 +121,13 @@ class BookingService
 
            $transaksi = TrTransaksi::create([
                 'id_penetapan_harga' => $ph->id_penetapan_harga,
+                'jumlah_sesi'        => $jumlahSesi,
                 'id_pengguna'        => $user->id_pengguna,
                 'id_admin'           => $data['id_admin'] ?? null,   // <-- baru
                 'kode_sewa'          => $kode,
                 'waktu_mulai'        => $waktuMulai,
                 'waktu_selesai'      => $waktuSelesai,
-                'total_harga'        => $ph->harga,
+                'total_harga'        => $totalHargaBooking,
                 'opsi_pembayaran'    => 'full',
                 'metode_pembayaran'  => $data['metode_pembayaran'],
                 'jumlah_dp'          => null,
@@ -364,15 +406,32 @@ class BookingService
             default => $ph->tipe_hari
         };
 
-        $items = [
-            [
-                'nama'     => $ph->durasi_jam . ' Jam - ' . $ph->paket->nama_paket,
-                'sub'      => $teksTipeHari,
-                'qty'      => 1,
-                'harga'    => $ph->harga,
-                'subtotal' => $ph->harga,
-            ],
-        ];
+            $jumlahSesi = (int) ($transaksi->jumlah_sesi ?? 1);
+            $totalHargaBooking = $transaksi->total_harga;
+
+            if (
+                $jumlahSesi < 1 ||
+                $totalHargaBooking === null ||
+                (int) $totalHargaBooking < 0 ||
+                (int) $totalHargaBooking % $jumlahSesi !== 0
+            ) {
+                throw new \LogicException(
+                    'Data jumlah sesi atau harga transaksi tidak valid untuk struk.'
+                );
+            }
+
+            $totalHargaBooking = (int) $totalHargaBooking;
+            $hargaPerSesi = intdiv($totalHargaBooking, $jumlahSesi);
+
+            $items = [
+                [
+                    'nama'     => $ph->paket->nama_paket . ' ' . (int) $ph->durasi_jam . 'J',
+                    'sub'      => $teksTipeHari,
+                    'qty'      => $jumlahSesi,
+                    'harga'    => $hargaPerSesi,
+                    'subtotal' => $totalHargaBooking,
+                ],
+            ];
 
         foreach ($fnbDetailRows as $row) {
             $items[] = [
@@ -428,11 +487,15 @@ class BookingService
                 ]);
             }
 
+                        
             $booking->loadMissing('penetapanHarga');
             $ph = $booking->penetapanHarga;
 
             $waktuMulaiBaruCarbon = Carbon::createFromFormat('Y-m-d\TH:i', $waktuMulaiBaru);
-            $waktuSelesaiBaru     = $waktuMulaiBaruCarbon->copy()->addHours($ph->durasi_jam);
+
+            $waktuSelesaiBaru = $waktuMulaiBaruCarbon->copy()
+                ->addHours($booking->durasi_total_jam);
+
 
             $konflik = TrTransaksi::whereHas('penetapanHarga', function ($q) use ($ph) {
                     $q->where('id_ruangan', $ph->id_ruangan);

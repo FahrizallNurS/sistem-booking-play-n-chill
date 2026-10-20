@@ -100,6 +100,7 @@
                         @forelse($bookings as $booking)
                             @php
                                 $ph = $booking->penetapanHarga;
+                                $durasiTotalJam = $booking->durasi_total_jam;
                                 $strukSudahDicetak = !empty($booking->struk_created_at);
                             @endphp
                             <tr>
@@ -117,7 +118,7 @@
 
                                 <td>{{ \Carbon\Carbon::parse($booking->waktu_mulai)->format('d/m/Y H:i') }}</td>
 
-                                <td>{{ $ph->durasi_jam ?? '-' }} Jam</td>
+                                <td>{{ $durasiTotalJam }} Jam</td>
 
                                 <td>Rp {{ number_format($booking->total_harga, 0, ',', '.') }}</td>
 
@@ -198,7 +199,7 @@
                                                 data-paket="{{ $ph->paket->nama_paket ?? '-' }}"
                                                 data-waktu-mulai="{{ \Carbon\Carbon::parse($booking->waktu_mulai)->format('d/m/Y H:i') }}"
                                                 data-waktu-selesai="{{ \Carbon\Carbon::parse($booking->waktu_selesai)->format('d/m/Y H:i') }}"
-                                                data-durasi="{{ $ph->durasi_jam ?? '-' }}"
+                                                data-durasi="{{ $durasiTotalJam }}"
                                                 data-tipe-hari="{{ $labelTipeHariBaris }}"
                                                 data-total-harga="{{ $booking->total_harga ?? 0 }}"
                                                 data-sisa-bayar="{{ $booking->sisa_bayar ?? 0 }}"

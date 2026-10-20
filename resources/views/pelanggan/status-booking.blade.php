@@ -172,7 +172,7 @@
                                     <div>
                                         <p class="small fw-bold text-uppercase mb-1">Paket</p>
                                         <p class="fw-bold h6 mb-0">{{ $ph->paket->nama_paket ?? '-' }}</p>
-                                        <p class="small text-white-50 mb-0">{{ $ph->durasi_jam ?? '-' }} Jam</p>
+                                        <p class="small text-white-50 mb-0">{{ $booking->durasi_total_jam }} Jam</p>
                                     </div>
                                 </div>
                             </div>

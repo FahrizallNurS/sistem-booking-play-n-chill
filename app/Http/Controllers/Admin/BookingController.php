@@ -88,8 +88,16 @@ class BookingController extends Controller
         // Produk F&B untuk modal keranjang — sama seperti di index(), supaya
         // admin bisa langsung tambah pesanan F&B saat bikin booking baru.
         [$produks, $kategoriFnb] = $this->getProdukFnbData();
+        $maxJumlahSesi = TrTransaksi::MAX_JUMLAH_SESI;
 
-        return view('admin.bookings.create', compact('ruangans', 'pakets', 'produks', 'kategoriFnb'));
+
+        return view('admin.bookings.create', compact(
+            'ruangans',
+            'pakets',
+            'produks',
+            'kategoriFnb',
+            'maxJumlahSesi'
+        ));
     }
 
     // ============================================================
@@ -167,6 +175,8 @@ class BookingController extends Controller
             'ruangan'            => 'required|integer|exists:ms_ruangan,id_ruangan',
             'paket'              => 'required|integer|exists:ms_paket,id_paket',
             'id_penetapan_harga' => 'required|integer|exists:penetapan_harga,id_penetapan_harga',
+            'jumlah_sesi' => 'sometimes|required|integer|min:1|max:'
+                . TrTransaksi::MAX_JUMLAH_SESI,
             'waktu_mulai'        => 'required|date_format:Y-m-d\TH:i',
             'metode_pembayaran'  => 'required|in:TUNAI,QRIS',
             'uang_diterima'      => 'required_if:metode_pembayaran,TUNAI|nullable|integer|min:0',
@@ -189,6 +199,7 @@ class BookingController extends Controller
                 'id_ruangan'         => $validated['ruangan'],
                 'id_paket'           => $validated['paket'],
                 'id_penetapan_harga' => $validated['id_penetapan_harga'],
+                'jumlah_sesi' => (int) ($validated['jumlah_sesi'] ?? 1),
                 'waktu_mulai'        => $validated['waktu_mulai'],
                 'metode_pembayaran'  => $validated['metode_pembayaran'],
                 'uang_diterima'      => $validated['uang_diterima'] ?? null,

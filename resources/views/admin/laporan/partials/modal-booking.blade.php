@@ -72,14 +72,7 @@
                             </tr>
                             <tr>
                                 <th class="pl-0 text-dark font-weight-bold">Durasi</th>
-                                <td class="text-secondary">
-                                    @php
-                                        $mulai   = \Carbon\Carbon::parse($t->waktu_mulai);
-                                        $selesai = \Carbon\Carbon::parse($t->waktu_selesai);
-                                        $durasi  = $mulai->diffInHours($selesai);
-                                    @endphp
-                                    {{ $durasi > 0 ? $durasi . ' Jam' : '-' }}
-                                </td>
+                                <td class="text-secondary">{{ $t->durasi_total_jam }} Jam</td>
                             </tr>
                             <tr>
                                 <th class="pl-0 text-dark font-weight-bold">Tipe Hari</th>

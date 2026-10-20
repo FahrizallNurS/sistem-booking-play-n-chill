@@ -103,13 +103,10 @@ body {
     <!-- Tambah mt-10 agar ada jarak setelah garis putus-putus -->
     <table class="table-item mt-10">
         @foreach($items as $item)
-            @php
-                $namaItemBersih = str_replace('Jam - ', '', $item['nama']);
-            @endphp
             <tr>
                 <!-- Nah, di bawah ini ditambahin titik setelah qty -->
                 <td class="col-qty">{{ $item['qty'] }}.</td> 
-                <td class="col-name">{{ $namaItemBersih }}</td>
+                <td class="col-name">{{ $item['nama'] }}</td>
                 <td class="col-price">{{ number_format($item['subtotal'], 0, ',', '.') }}</td>
             </tr>
             @if(!empty($item['sub']))

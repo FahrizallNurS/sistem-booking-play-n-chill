@@ -239,7 +239,7 @@ class SATinjauLaporanController extends Controller
                     'pelanggan'         => $t->pengguna->nama_pengguna ?? '-',
                     'kasir'             => $t->kasir ?? '-',
                     'nama_produk'       => $t->penetapanHarga->paket->nama_paket ?? 'Paket Terhapus',
-                    'jumlah'            => ($t->penetapanHarga->durasi_jam ?? 0),
+                    'jumlah'            => $t->durasi_total_jam,
                     'nominal_transaksi' => $t->total_harga,
                     'metode_pembayaran' => $t->metode_pembayaran ?? 'Cash',
                     'sumber_booking'    => $t->sumber_booking ?? 'Kasir',

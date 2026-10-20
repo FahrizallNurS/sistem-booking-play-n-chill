@@ -17,6 +17,7 @@
 
     @php
         $ph = $booking->penetapanHarga;
+        $durasiTotalJam = $booking->durasi_total_jam;
     @endphp
 
     <div class="row">
@@ -85,7 +86,7 @@
                                 </tr>
                                 <tr>
                                     <th>Durasi</th>
-                                    <td>{{ $ph->durasi_jam ?? '-' }} Jam</td>
+                                    <td>{{ $durasiTotalJam }} Jam</td>
                                 </tr>
                                 <tr>
                                     <th>Tipe Hari</th>
@@ -396,7 +397,7 @@
                             <input type="datetime-local" name="waktu_mulai" id="inputWaktuMulaiBaru"
                                 class="form-control" required>
                             <small class="text-muted d-block mt-1">
-                                Durasi ({{ $ph->durasi_jam ?? '-' }} jam) dan ruangan tidak berubah.
+                                Durasi ({{ $durasiTotalJam }} jam) dan ruangan tidak berubah.
                                 Waktu selesai dihitung ulang otomatis.
                             </small>
                         </div>
