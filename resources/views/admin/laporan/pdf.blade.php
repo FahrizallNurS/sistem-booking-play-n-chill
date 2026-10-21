@@ -184,7 +184,7 @@
                 <th style="width: 12%;">Kasir</th>
                 <th style="width: 16%;">Produk / Paket</th>
                 <th style="width: 6%;">Qty</th>
-                <th style="width: 8%;">Metode</th>
+                <th style="width: 8%;">Metode Pembayaran</th>
                 <th style="width: 11%;">Total Harga</th>
                 <th style="width: 9%;">Status</th>
             </tr>
@@ -211,10 +211,10 @@
                 <td>{{ $row->kasir }}</td>
                 <td>{{ $row->produk }}</td>
                 <td style="text-align: center;">{{ $row->jumlah }}</td>
-                <td>{{ strtoupper($row->metode) }}</td>
+                <td>{{ $row->metode }}</td>
                 <td>Rp {{ number_format($row->total, 0, ',', '.') }}</td>
                 <td>
-                    <span class="badge badge-{{ $badgeSewa }}">{{ ucfirst($row->status) }}</span>
+                    <span class="badge badge-{{ $badgeSewa }}">{{ $row->status === 'selesai' ? 'Lunas' : 'Dibatalkan' }}</span>
                 </td>
             </tr>
             @empty

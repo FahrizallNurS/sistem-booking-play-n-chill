@@ -53,6 +53,10 @@
                                     <th>No. HP</th>
                                     <td>{{ $booking->pengguna->no_hp ?? $booking->pengguna->phone ?? '-' }}</td>
                                 </tr>
+                                <tr>
+                                    <th>Dicetak Oleh</th>
+                                    <td>{{ $booking->struk_created_at ? ($booking->admin?->nama_pengguna ?? '-') : '-' }}</td>
+                                </tr>
                             </table>
                         </div>
 

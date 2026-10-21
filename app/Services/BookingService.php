@@ -172,6 +172,13 @@ class BookingService
                 return $pdfRelativePath;
             }
 
+            // Hanya kasir saat penerbitan pertama yang boleh tercatat.
+            if ($idAdminPencetak === null) {
+                throw ValidationException::withMessages([
+                    'id_admin' => 'Identitas kasir tidak ditemukan. Silakan login kembali.',
+                ]);
+            }
+
             $waktuCetak = now();
 
             $transaksi->loadMissing('penetapanHarga.ruangan', 'penetapanHarga.paket', 'pengguna');
@@ -362,6 +369,7 @@ class BookingService
                 'status_pembayaran' => 'lunas',
                 'sisa_bayar'        => 0,
                 'metode_pembayaran' => $metodePembayaran,
+                'id_admin'          => $idAdminPencetak, // Pencetak pertama
                 'struk_created_at'  => $waktuCetak,
                 'nomor_nota'        => $nomorNota,
             ]);
@@ -473,9 +481,9 @@ class BookingService
         $this->simpanStrukPdf('admin.bookings.struk-pdf', $data, $transaksi->kode_sewa);
     }
 
-    public function ubahJadwal(TrTransaksi $booking, string $waktuMulaiBaru, ?int $idAdmin = null): TrTransaksi
+    public function ubahJadwal(TrTransaksi $booking, string $waktuMulaiBaru): TrTransaksi
     {
-        return DB::transaction(function () use ($booking, $waktuMulaiBaru, $idAdmin) {
+        return DB::transaction(function () use ($booking, $waktuMulaiBaru) {
 
             $booking = TrTransaksi::where('id_transaksi', $booking->id_transaksi)
                 ->lockForUpdate()
@@ -518,7 +526,6 @@ class BookingService
             $booking->update([
                 'waktu_mulai'   => $waktuMulaiBaruCarbon,
                 'waktu_selesai' => $waktuSelesaiBaru,
-                'id_admin'      => $idAdmin ?? $booking->id_admin,
             ]);
 
             return $booking->fresh();

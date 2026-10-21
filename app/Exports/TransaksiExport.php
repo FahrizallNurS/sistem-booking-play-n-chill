@@ -34,14 +34,14 @@ class TransaksiExport implements FromCollection, WithHeadings, WithMapping, With
         return [
             'NO',
             'KODE TRANSAKSI',
-            'TANGGAL TRANSAKSI',
+            'TANGGAL PELUNASAN',
             'JENIS TRANSAKSI',
             'PELANGGAN',
             'KASIR',
             'NAMA PRODUK',
             'JUMLAH',
             'NOMINAL TRANSAKSI',
-            'METODE',
+            'METODE PEMBAYARAN',
             'SUMBER',
             'STATUS TRANSAKSI'
         ];
@@ -66,7 +66,7 @@ class TransaksiExport implements FromCollection, WithHeadings, WithMapping, With
             $row['nominal_transaksi'],
             $row['metode_pembayaran'],
             $row['sumber_booking'],
-            ucfirst($row['status_sewa']),
+            ($row['status_sewa'] === 'selesai' ? 'Lunas' : 'Dibatalkan'),
         ];
     }
 

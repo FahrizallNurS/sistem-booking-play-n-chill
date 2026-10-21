@@ -21,8 +21,8 @@
 
         <td class="align-middle py-3">{{ ($t->jenis_laporan === 'F&B' ? ($t->nama_pelanggan ?: ($t->pengguna?->nama_pengguna ?? 'Pelanggan Umum (Kasir)')) : ($t->pengguna?->nama_pengguna ?? '-')) }}</td>
         <td class="align-middle py-3">{{ $t->kasir ?? '-' }}</td>
-        <td class="align-middle py-3">{{ \Carbon\Carbon::parse($t->tanggal_laporan)->format('d/m/Y H:i') }}</td>
-        <td class="align-middle py-3">{{ $t->metode_pembayaran ?? '-' }}</td>
+        <td class="align-middle py-3">{{ $t->status_laporan === 'selesai' ? \Carbon\Carbon::parse($t->tanggal_laporan)->format('d/m/Y H:i') : '-' }}</td>
+        <td class="align-middle py-3">{{ $t->metode_pembayaran_laporan }}</td>
         <td class="align-middle py-3 font-weight-bold text-dark">
             Rp {{ number_format($t->total_harga, 0, ',', '.') }}
         </td>   

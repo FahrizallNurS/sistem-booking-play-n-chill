@@ -236,7 +236,7 @@ class BookingController extends Controller
         $this->cancelExpiredBookings();
         $this->completeExpiredBookings();
 
-        $booking = TrTransaksi::with(['penetapanHarga.ruangan', 'penetapanHarga.paket', 'pengguna'])
+        $booking = TrTransaksi::with(['penetapanHarga.ruangan', 'penetapanHarga.paket', 'pengguna', 'admin'])
             ->where('id_transaksi', $id)
             ->firstOrFail();
 
@@ -275,7 +275,6 @@ class BookingController extends Controller
         
         $booking->update([
             'status_sewa' => 'dikonfirmasi',
-            'id_admin'    => auth()->id(),
         ]);
 
         return redirect()->route('admin.booking.index')
@@ -298,7 +297,6 @@ class BookingController extends Controller
         $booking->update([
             'status_sewa'        => 'dibatalkan',
             'catatan_pembayaran' => $request->alasan_tolak,
-            'id_admin'           => auth()->id(),
         ]);
 
         return redirect()->route('admin.booking.index')
@@ -339,7 +337,6 @@ class BookingController extends Controller
             'status_pembayaran'  => $validated['status_pembayaran'],
             'catatan_pembayaran' => $validated['catatan_pembayaran'] ?? $booking->catatan_pembayaran,
             'sisa_bayar'         => $validated['status_pembayaran'] === 'lunas' ? 0 : $booking->sisa_bayar,
-            'id_admin'           => auth()->id(),
         ]);
 
         return redirect()->route('admin.booking.show', $id)
@@ -362,7 +359,6 @@ class BookingController extends Controller
             'status_sewa'       => 'selesai',
             'status_pembayaran' => 'lunas', // <-- Wajib ditambahkan
             'sisa_bayar'        => 0,       // <-- Wajib ditambahkan
-            'id_admin'          => auth()->id(),
         ]);
 
         return redirect()->route('admin.booking.show', $id)
@@ -397,7 +393,6 @@ class BookingController extends Controller
             'status_pembayaran'  => 'refund',
             'sisa_bayar'         => 0,
             'catatan_pembayaran' => $request->catatan_pembatalan,
-            'id_admin'           => auth()->id(),
         ]);
 
         return back()->with('success', "Booking {$booking->kode_sewa} berhasil di-refund.");
@@ -417,7 +412,7 @@ class BookingController extends Controller
         $booking = TrTransaksi::where('id_transaksi', $id)->firstOrFail();
 
         try {
-            $this->bookingService->ubahJadwal($booking, $request->waktu_mulai, auth()->id());
+            $this->bookingService->ubahJadwal($booking, $request->waktu_mulai);
         } catch (ValidationException $e) {
             return back()->with('error', collect($e->errors())->flatten()->first());
         }

@@ -215,7 +215,7 @@
                 <th style="width: 10%;">Kasir</th>
                 <th style="width: 16%;">Produk</th>
                 <th style="width: 8%;">Jumlah</th>
-                <th style="width: 9%;">Metode</th>
+                <th style="width: 9%;">Metode Pembayaran</th>
                 <th style="width: 12%;">Total</th>
                 <th style="width: 9%;">Sumber</th>
                 <th style="width: 10%;">Status</th>
@@ -242,7 +242,7 @@
                 <td>{{ $r->metode }}</td>
                 <td>Rp {{ number_format($r->total, 0, ',', '.') }}</td>
                 <td>{{ $r->sumber }}</td>
-                <td><span class="badge badge-{{ $badgeStatus }}">{{ ucfirst($r->status) }}</span></td>
+                <td><span class="badge badge-{{ $badgeStatus }}">{{ $r->status === 'selesai' ? 'Lunas' : 'Dibatalkan' }}</span></td>
             </tr>
             @empty
             <tr>

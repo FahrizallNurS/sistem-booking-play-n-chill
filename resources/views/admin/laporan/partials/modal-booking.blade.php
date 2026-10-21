@@ -63,7 +63,7 @@
                                 <td class="text-secondary">{{ $t->penetapanHarga->paket->nama_paket ?? '-' }}</td>
                             </tr>
                             <tr>
-                                <th class="pl-0 text-dark font-weight-bold">Waktu Laporan (WIB)</th>
+                                <th class="pl-0 text-dark font-weight-bold">Tanggal Pelunasan</th>
                                 <td class="text-secondary">{{ \Carbon\Carbon::parse($t->tanggal_laporan)->format('d/m/Y H:i') }}</td>
                             </tr>
                             <tr>
@@ -88,7 +88,7 @@
                             </tr>
                             <tr>
                                 <th class="pl-0 text-dark font-weight-bold">Metode Pembayaran</th>
-                                <td class="text-secondary">{{ $t->metode_pembayaran ?? 'Cash' }}</td>
+                                <td class="text-secondary">{{ $t->metode_pembayaran_laporan }}</td>
                             </tr>
                             <tr>
                                 <th class="pl-0 text-dark font-weight-bold align-middle pt-3">Status Sewa</th>

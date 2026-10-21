@@ -13,17 +13,17 @@
             <td>{{ $namaPelanggan }}</td>
             <td>{{ $t->penetapanHarga?->ruangan?->nama_ruangan ?? '-' }}</td>
             <td>{{ $t->penetapanHarga?->paket?->nama_paket ?? '-' }}</td>
-            <td>{{ \Carbon\Carbon::parse($t->tanggal_laporan)->format('d/m/Y H:i') }}</td>
+            <td>{{ $t->status_laporan === 'selesai' ? \Carbon\Carbon::parse($t->tanggal_laporan)->format('d/m/Y H:i') : '-' }}</td>
         @elseif($jenisTransaksi === 'fnb')
             <td><code>{{ $t->kode_pos }}</code></td>
             <td>{{ $namaPelanggan }}</td>
             <td>{{ $t->transaksi?->kode_sewa ?? '-' }}</td>
-            <td>{{ \Carbon\Carbon::parse($t->tanggal_laporan)->format('d/m/Y H:i') }}</td>
+            <td>{{ $t->status_laporan === 'selesai' ? \Carbon\Carbon::parse($t->tanggal_laporan)->format('d/m/Y H:i') : '-' }}</td>
         @else
             <td><span class="badge badge-{{ $isBooking ? 'primary' : 'secondary' }}">{{ $t->jenis_laporan }}</span></td>
             <td><code>{{ $t->kode_transaksi }}</code></td>
             <td>{{ $namaPelanggan }}</td>
-            <td>{{ \Carbon\Carbon::parse($t->tanggal_laporan)->format('d/m/Y H:i') }}</td>
+            <td>{{ $t->status_laporan === 'selesai' ? \Carbon\Carbon::parse($t->tanggal_laporan)->format('d/m/Y H:i') : '-' }}</td>
         @endif
         <td>
             @if($t->sumber_booking === 'Online')
@@ -34,6 +34,7 @@
         </td>
         <td>{{ $t->kasir ?? '-' }}</td>
         <td class="font-weight-bold">Rp {{ number_format($t->total_harga, 0, ',', '.') }}</td>
+        <td>{{ $t->metode_pembayaran_laporan }}</td>
         <td>
             @if($t->status_laporan === 'selesai')
                 <span class="badge badge-success">Lunas</span>
@@ -49,5 +50,5 @@
         </td>
     </tr>
 @empty
-    <tr><td colspan="{{ $jenisTransaksi === 'booking' ? 11 : 10 }}" class="text-center text-muted py-4">Tidak ada data untuk filter ini.</td></tr>
+    <tr><td colspan="{{ $jenisTransaksi === 'booking' ? 12 : 11 }}" class="text-center text-muted py-4">Tidak ada data untuk filter ini.</td></tr>
 @endforelse

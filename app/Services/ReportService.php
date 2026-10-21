@@ -78,6 +78,27 @@ class ReportService
         $pendapatanBooking = (int) $bookings->where('status_laporan', 'selesai')->sum('total_harga');
         $pendapatanFnb = (int) $fnb->where('status_laporan', 'selesai')->sum('total_pos');
 
+        // Breakdown penjualan dihitung dari transaksi INDUK yang sama dengan
+        // Total Penjualan. Bukan dari item F&B atau halaman pagination.
+        $pendapatanMetode = ['QRIS' => 0, 'Cash' => 0];
+        foreach ($bookings->concat($fnb) as $transaksi) {
+            if ($transaksi->status_laporan !== 'selesai') {
+                continue;
+            }
+
+            $metode = $transaksi->metode_pembayaran_laporan;
+            if (array_key_exists($metode, $pendapatanMetode)) {
+                $pendapatanMetode[$metode] += (int) (
+                    $transaksi->jenis_laporan === 'Booking'
+                        ? $transaksi->total_harga
+                        : $transaksi->total_pos
+                );
+            }
+        }
+
+        $totalPendapatan = $pendapatanBooking + $pendapatanFnb;
+        $selisihMetodePembayaran = $totalPendapatan - array_sum($pendapatanMetode);
+
         return [
             'transaksis' => $transaksis,
             'jenisTransaksi' => $jenisTransaksi,
@@ -96,7 +117,10 @@ class ReportService
             'totalDibatalkan' => $bookingDibatalkan + $fnbDibatalkan,
             'pendapatanBooking' => $pendapatanBooking,
             'pendapatanFnb' => $pendapatanFnb,
-            'totalPendapatan' => $pendapatanBooking + $pendapatanFnb,
+            'totalPendapatan' => $totalPendapatan,
+            'pendapatanQris' => $pendapatanMetode['QRIS'],
+            'pendapatanCash' => $pendapatanMetode['Cash'],
+            'selisihMetodePembayaran' => $selisihMetodePembayaran,
             'periode' => $periode,
             'start' => $start,
             // Tampilan existing menganggap $end sebagai akhir INKLUSIF.
@@ -199,6 +223,7 @@ class ReportService
             $booking->kode_transaksi = $booking->kode_sewa;
             $booking->kasir = $booking->admin?->nama_pengguna;
             $booking->status_laporan = $isCancelled ? 'dibatalkan' : 'selesai';
+            $booking->metode_pembayaran_laporan = $this->paymentMethodLabel($booking->metode_pembayaran, $isCancelled);
             $booking->tanggal_laporan = $this->formatTimestamp(
                 $isCancelled ? $booking->created_at : $booking->struk_created_at
             );
@@ -241,6 +266,7 @@ class ReportService
             $pos->ruangan = $pos->transaksi?->penetapanHarga?->ruangan?->nama_ruangan ?? '-';
             $pos->status_sewa = strtolower((string) $pos->status_pesanan); // kompatibilitas tampilan lama
             $pos->status_laporan = $isCancelled ? 'dibatalkan' : 'selesai';
+            $pos->metode_pembayaran_laporan = $this->paymentMethodLabel($pos->metode_pembayaran, $isCancelled);
             $pos->total_harga = $pos->total_pos; // kompatibilitas tabel Superadmin
             $pos->sumber_booking = $pos->sumber_pesanan;
             $pos->tanggal_laporan = $this->formatTimestamp(
@@ -255,6 +281,23 @@ class ReportService
             ]);
             return $pos;
         });
+    }
+
+    /**
+     * Label tunggal untuk tabel, modal, PDF, dan Excel.
+     * Pembatalan tidak menampilkan metode walaupun pernah tersimpan.
+     */
+    private function paymentMethodLabel(?string $method, bool $cancelled): string
+    {
+        if ($cancelled) {
+            return '-';
+        }
+
+        return match (strtoupper(trim((string) $method))) {
+            'QRIS' => 'QRIS',
+            'TUNAI' => 'Cash',
+            default => '-',
+        };
     }
 
     private function applyRange($query, string $column, CarbonImmutable $start, CarbonImmutable $endExclusive): void
@@ -295,12 +338,12 @@ class ReportService
             $base = [
                 'kode_transaksi' => $t->kode_transaksi,
                 'jenis_laporan' => $t->jenis_laporan,
-                'tanggal_transaksi' => $t->tanggal_laporan,
+                'tanggal_transaksi' => $t->status_laporan === 'selesai' ? $t->tanggal_laporan : null,
                 'pelanggan' => $t->jenis_laporan === 'F&B'
                     ? ($t->nama_pelanggan ?: ($t->pengguna?->nama_pengguna ?? '-'))
                     : ($t->pengguna?->nama_pengguna ?? '-'),
                 'kasir' => $t->kasir ?? '-',
-                'metode_pembayaran' => $t->metode_pembayaran ?? '-',
+                'metode_pembayaran' => $t->metode_pembayaran_laporan,
                 'sumber_booking' => $t->sumber_booking ?? 'Kasir',
                 'status_sewa' => $t->status_laporan,
             ];

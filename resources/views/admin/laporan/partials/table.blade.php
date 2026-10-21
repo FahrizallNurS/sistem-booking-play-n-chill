@@ -17,11 +17,12 @@
                     <th>Kode</th>
                     <th>Pelanggan</th>
                 @endif
-                <th>Waktu Laporan (WIB)</th>
+                <th>Tanggal Pelunasan</th>
                 <th>Sumber</th>
                 <th>Admin</th>
                 <th>Total</th>
-                <th>Status Penjualan</th>
+                <th>Metode Pembayaran</th>
+                <th>Status Transaksi</th>
                 <th>Aksi</th>
             </tr>
         </thead>
