@@ -27,7 +27,7 @@
                         <div class="form-group mb-0">
                             <label>Tanggal</label>
                             <input type="date" name="tanggal" class="form-control"  
-                                value="{{ request('tanggal', now()->format('Y-m-d')) }}">
+                                value="{{ request('tanggal', now('Asia/Jakarta')->format('Y-m-d')) }}">
                         </div>
                     </div>
 
@@ -35,7 +35,7 @@
                         <div class="form-group mb-0">
                             <label>Minggu</label>
                             <input type="week" name="minggu" class="form-control"
-                                value="{{ request('minggu', now()->format('Y-\WW')) }}">
+                                value="{{ request('minggu', now('Asia/Jakarta')->format('o-\WW')) }}">
                         </div>
                     </div>
 
@@ -43,7 +43,7 @@
                         <div class="form-group mb-0">
                             <label>Bulan</label>
                             <input type="month" name="bulan" class="form-control"
-                                value="{{ request('bulan', now()->format('Y-m')) }}">
+                                value="{{ request('bulan', now('Asia/Jakarta')->format('Y-m')) }}">
                         </div>
                     </div>
 
@@ -69,13 +69,13 @@
                         </div>
                     </div>
 
-                                        {{-- TAMBAHAN: Filter Status (Selesai/Dibatalkan) --}}
+                                        {{-- Filter status penjualan berdasarkan penerbitan struk, bukan status operasional. --}}
                     <div class="col-md-2 mt-2">
                         <div class="form-group mb-0">
                             <label>Status Transaksi</label>
                             <select name="status_transaksi" class="form-control">
                                 <option value="" {{ request('status_transaksi') === '' ? 'selected' : '' }}>Semua</option>
-                                <option value="selesai" {{ request('status_transaksi') === 'selesai' ? 'selected' : '' }}>Selesai</option>
+                                <option value="selesai" {{ request('status_transaksi') === 'selesai' ? 'selected' : '' }}>Struk Terbit</option>
                                 <option value="dibatalkan" {{ request('status_transaksi') === 'dibatalkan' ? 'selected' : '' }}>Dibatalkan</option>
                             </select>
                         </div>
@@ -133,9 +133,13 @@
             </div>
         </div>
         <div class="card-body p-0">
-            {{-- Pastikan di dalam file ini Anda melooping $transaksisPaged, BUKAN $transaksis --}}
+            {{-- Data tabel dan modal selalu berasal dari halaman paginator yang sama. --}}
             @include('admin.laporan.partials.table')
         </div>
+    </div>
+
+    <div id="report-modals">
+        @include('admin.laporan.partials.modal-items', ['transaksis' => $transaksisPaged])
     </div>
 
 @stop
@@ -159,27 +163,35 @@
         updateFilter(this.value);
     });
 
-    // TAMBAHAN: Script AJAX Pagination (Sama persis dengan Superadmin)
-    $(document).on('click', '.pagination a', function(event) {
+    // Ganti baris, tombol halaman, dan modal sekaligus agar Detail tetap berfungsi.
+    let pendingPageRequest = null;
+
+    $(document).on('click', '#pagination-container a', function (event) {
         event.preventDefault();
-        var page = $(this).attr('href').split('page=')[1];
-        fetch_data(page);
+        if ($(this).hasClass('disabled')) return;
+
+        const url = $(this).attr('href');
+        if (!url || url === '#') return;
+
+        if (pendingPageRequest) pendingPageRequest.abort();
+        const currentRequest = $.get(url);
+        pendingPageRequest = currentRequest;
+        currentRequest.done(function (response) {
+                if (!response || typeof response.html !== 'string' || typeof response.modals !== 'string') {
+                    window.location.assign(url);
+                    return;
+                }
+                $('#table-body').html(response.html);
+                $('#pagination-container').html(response.pagination);
+                $('#table-info').text(response.info);
+                $('#report-modals').html(response.modals);
+            })
+            .fail(function (xhr, status) {
+                if (status !== 'abort') window.location.assign(url);
+            })
+            .always(function () {
+                if (pendingPageRequest === currentRequest) pendingPageRequest = null;
+            });
     });
-
-    function fetch_data(page) {
-        var form_data = $('#filter-form').serialize();
-        var url = "{{ route('admin.laporan.index') }}?" + form_data + "&page=" + page;
-
-        $.ajax({
-            url: url,
-            type: "GET",
-            success: function(data) {
-
-                $('#table-body').html(data.html);
-                $('#pagination-container').html(data.pagination);
-                $('#table-info').html(data.info);
-            }
-        });
-    }
 </script>
 @stop

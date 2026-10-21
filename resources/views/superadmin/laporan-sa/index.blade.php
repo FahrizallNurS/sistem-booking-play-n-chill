@@ -30,9 +30,9 @@
                 label="Periode"
                 :options="['harian' => 'Harian', 'mingguan' => 'Mingguan', 'bulanan' => 'Bulanan']"
                 width="col-md-3 col-sm-6"
-                default="bulanan"
+                default="harian"
             />
-            <x-filter-dynamic-date width="col-md-3 col-sm-6" />
+            <x-filter-dynamic-date width="col-md-3 col-sm-6" timezone="Asia/Jakarta" />
             <x-filter-select
                 name="jenis_transaksi"
                 label="Jenis Transaksi"
@@ -41,9 +41,25 @@
                 default="semua"
             />
             <x-filter-select
+                name="sumber"
+                label="Sumber Pesanan"
+                :options="['' => 'Semua', 'Kasir' => 'Kasir', 'Online' => 'Online']"
+                width="col-md-3 col-sm-6"
+                default=""
+            />
+            <div class="col-md-3 col-sm-6 mb-3 mb-md-0">
+                <label class="custom-label" for="id_admin">Ditangani Admin</label>
+                <select name="id_admin" id="id_admin" class="form-control custom-input">
+                    <option value="">Semua</option>
+                    @foreach($admins as $a)
+                        <option value="{{ $a->id_pengguna }}" {{ (string) request('id_admin') === (string) $a->id_pengguna ? 'selected' : '' }}>{{ $a->nama_pengguna }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <x-filter-select
                 name="status_transaksi"
                 label="Status Transaksi"
-                :options="['' => 'Semua', 'selesai' => 'Selesai', 'dibatalkan' => 'Dibatalkan']"
+                :options="['' => 'Semua', 'selesai' => 'Struk Terbit', 'dibatalkan' => 'Dibatalkan']"
                 width="col-md-3 col-sm-6"
                 default=""
             />
@@ -54,14 +70,9 @@
 
     @include('superadmin.laporan-sa.partials.table-transaksi')
 
-    {{-- Modal detail per baris — varian modal ditentukan oleh jenis_laporan tiap transaksi --}}
-    @foreach($transaksis as $t)
-        @if($t->jenis_laporan === 'Booking')
-            @include('superadmin.laporan-sa.partials.modal-booking', ['t' => $t])
-        @else
-            @include('superadmin.laporan-sa.partials.modal-fnb', ['t' => $t])
-        @endif
-    @endforeach
+    <div id="report-modals">
+        @include('superadmin.laporan-sa.partials.modal-items', ['transaksis' => $transaksisPaged])
+    </div>
 
 </div>
 @stop

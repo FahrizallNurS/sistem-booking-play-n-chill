@@ -25,9 +25,13 @@
                             {{-- FIX: Cek nama manual ketikan kasir dulu, baru cek relasi akun online --}}
                             <span class="text-dark">{{ $t->nama ?? $t->pengguna->nama_pengguna ?? '-' }}</span>
                         </div>
-                        <div class="mb-0">
+                        <div class="mb-2">
                             <small class="text-muted d-block mb-1">Tanggal Pesanan</small>
                             <span class="text-dark">{{ $t->created_at->format('d/m/Y H:i') }}</span>
+                        </div>
+                        <div class="mb-0">
+                            <small class="text-muted d-block mb-1">Waktu Laporan (WIB)</small>
+                            <span class="text-dark">{{ \Carbon\Carbon::parse($t->tanggal_laporan)->format('d/m/Y H:i') }}</span>
                         </div>
                     </div>
 
@@ -39,6 +43,14 @@
                         <div class="mb-3">
                             <small class="text-muted d-block mb-1">Ruangan</small>
                             <span class="text-dark">{{ $t->transaksi->penetapanHarga->ruangan->nama_ruangan ?? '-' }}</span>
+                        </div>
+                        <div class="mb-2">
+                            <small class="text-muted d-block mb-1">Status Penjualan</small>
+                            @if($t->status_laporan === 'selesai')
+                                <span class="badge badge-success">Struk Terbit</span>
+                            @else
+                                <span class="badge badge-danger">Dibatalkan</span>
+                            @endif
                         </div>
                         <div class="mb-0">
                             <small class="text-muted d-block mb-1">Status Pesanan</small>

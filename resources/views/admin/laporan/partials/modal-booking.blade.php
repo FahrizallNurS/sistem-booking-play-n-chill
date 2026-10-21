@@ -63,6 +63,10 @@
                                 <td class="text-secondary">{{ $t->penetapanHarga->paket->nama_paket ?? '-' }}</td>
                             </tr>
                             <tr>
+                                <th class="pl-0 text-dark font-weight-bold">Waktu Laporan (WIB)</th>
+                                <td class="text-secondary">{{ \Carbon\Carbon::parse($t->tanggal_laporan)->format('d/m/Y H:i') }}</td>
+                            </tr>
+                            <tr>
                                 <th class="pl-0 text-dark font-weight-bold">Waktu Mulai</th>
                                 <td class="text-secondary">{{ \Carbon\Carbon::parse($t->waktu_mulai)->format('d/m/Y H:i') }}</td>
                             </tr>

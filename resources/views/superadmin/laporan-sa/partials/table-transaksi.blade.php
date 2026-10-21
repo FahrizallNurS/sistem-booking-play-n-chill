@@ -40,6 +40,7 @@
 
                         <th class="border-top-0 border-bottom-0 py-3">PELANGGAN</th>
                         <th class="border-top-0 border-bottom-0 py-3">KASIR</th>
+                        <th class="border-top-0 border-bottom-0 py-3">WAKTU LAPORAN (WIB)</th>
                         <th class="border-top-0 border-bottom-0 py-3">METODE</th>
                         <th class="border-top-0 border-bottom-0 py-3">TOTAL</th>
                         <th class="border-top-0 border-bottom-0 py-3">SUMBER</th>

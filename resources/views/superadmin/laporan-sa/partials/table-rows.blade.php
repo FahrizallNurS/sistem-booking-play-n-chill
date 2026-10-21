@@ -19,9 +19,10 @@
             <td class="align-middle py-3 font-weight-bold">{{ $t->jenis_laporan }}</td>
         @endif
 
-        <td class="align-middle py-3">{{ $t->nama ?? $t->pengguna->nama_pengguna ?? '-' }}</td>
+        <td class="align-middle py-3">{{ ($t->jenis_laporan === 'F&B' ? ($t->nama_pelanggan ?: ($t->pengguna?->nama_pengguna ?? 'Pelanggan Umum (Kasir)')) : ($t->pengguna?->nama_pengguna ?? '-')) }}</td>
         <td class="align-middle py-3">{{ $t->kasir ?? '-' }}</td>
-        <td class="align-middle py-3">{{ $t->metode_pembayaran ?? 'Cash' }}</td>
+        <td class="align-middle py-3">{{ \Carbon\Carbon::parse($t->tanggal_laporan)->format('d/m/Y H:i') }}</td>
+        <td class="align-middle py-3">{{ $t->metode_pembayaran ?? '-' }}</td>
         <td class="align-middle py-3 font-weight-bold text-dark">
             Rp {{ number_format($t->total_harga, 0, ',', '.') }}
         </td>   
@@ -37,7 +38,11 @@
             @endif
         </td>
         <td class="align-middle py-3">
-            <x-status-badge :status="$t->status_sewa" />
+            @if($t->status_laporan === 'selesai')
+                <span class="badge badge-success">Lunas</span>
+            @else
+                <span class="badge badge-danger">Dibatalkan</span>
+            @endif
         </td>
         <td class="align-middle py-3">
             <button
@@ -53,6 +58,6 @@
     </tr>
 @empty
     <tr>
-        <td colspan="9" class="text-center text-muted py-4">Tidak ada data untuk filter ini.</td>
+        <td colspan="10" class="text-center text-muted py-4">Tidak ada data untuk filter ini.</td>
     </tr>
 @endforelse
