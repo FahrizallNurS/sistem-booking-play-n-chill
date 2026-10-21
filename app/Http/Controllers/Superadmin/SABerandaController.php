@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
+use App\Services\ReportService;
 use Illuminate\Http\Request;
 use App\Models\TrTransaksi;
 use App\Models\TrPos;
@@ -12,74 +13,14 @@ use Exception;
 
 class SABerandaController extends Controller
 {
+    public function __construct(private readonly ReportService $reports) {}
+
     /**
      * Hitung rentang waktu Periode Sekarang (Current) dan Periode Sebelumnya (Previous)
      */
     private function getPeriodRanges(Request $request): array
     {
-        $periode = $request->input('periode', 'bulanan');
-
-        if ($periode === 'mingguan') {
-            $minggu = $request->input('minggu', now()->format('Y-\WW'));
-            if (str_contains($minggu, '-W')) {
-                [$year, $week] = explode('-W', $minggu);
-                $curStart = Carbon::now()->setISODate((int)$year, (int)$week)->startOfWeek();
-                $curEnd   = Carbon::now()->setISODate((int)$year, (int)$week)->endOfWeek();
-            } else {
-                $curStart = Carbon::now()->startOfWeek();
-                $curEnd   = Carbon::now()->endOfWeek();
-            }
-            // Pembanding: 1 minggu sebelumnya
-            $prevStart = $curStart->copy()->subWeek();
-            $prevEnd   = $curEnd->copy()->subWeek();
-
-        } elseif ($periode === 'bulanan') {
-            $bulan = $request->input('bulan', now()->format('Y-m'));
-            try {
-                $curStart = Carbon::parse($bulan . '-01')->startOfMonth();
-            } catch (Exception $e) {
-                $curStart = Carbon::now()->startOfMonth();
-            }
-            $curEnd = $curStart->copy()->endOfMonth();
-
-            // Pembanding: 1 bulan sebelumnya
-            $prevStart = $curStart->copy()->subMonth()->startOfMonth();
-            $prevEnd   = $curStart->copy()->subMonth()->endOfMonth();
-
-        } else {
-            // Default: Harian / Date Range Input
-            $tanggalInput = $request->input('tanggal') ?? $request->input('rentang_tanggal');
-
-            if ($tanggalInput && str_contains($tanggalInput, ' - ')) {
-                // Parse jika format input rentang "DD MMM YYYY - DD MMM YYYY" (DateRangePicker)
-                $dates = explode(' - ', $tanggalInput);
-                try {
-                    $curStart = Carbon::parse(trim($dates[0]))->startOfDay();
-                    $curEnd   = Carbon::parse(trim($dates[1]))->endOfDay();
-                } catch (Exception $e) {
-                    $curStart = Carbon::today()->setTime(6, 0, 0);
-                    $curEnd   = Carbon::today()->setTime(23, 59, 59);
-                }
-            } elseif ($tanggalInput) {
-                try {
-                    $curStart = Carbon::parse($tanggalInput)->setTime(6, 0, 0);
-                    $curEnd   = Carbon::parse($tanggalInput)->setTime(23, 59, 59);
-                } catch (Exception $e) {
-                    $curStart = Carbon::today()->setTime(6, 0, 0);
-                    $curEnd   = Carbon::today()->setTime(23, 59, 59);
-                }
-            } else {
-                $curStart = Carbon::today()->setTime(6, 0, 0);
-                $curEnd   = Carbon::today()->setTime(23, 59, 59);
-            }
-
-            // Hitung durasi selisih hari untuk pembanding periode sebelumnya
-            $diffInDays = max(1, (int)$curStart->diffInDays($curEnd) + 1);
-            $prevStart  = $curStart->copy()->subDays($diffInDays);
-            $prevEnd    = $curEnd->copy()->subDays($diffInDays);
-        }
-
-        return [$curStart, $curEnd, $prevStart, $prevEnd, $periode];
+        return $this->reports->analyticsComparisonRanges($request, 'bulanan');
     }
 
     /**
@@ -109,8 +50,8 @@ class SABerandaController extends Controller
             $suggestedMax = 1000000;
 
         } else {
-            // Harian: Slot jam 06:00 s/d 23:00 (18 titik jam)
-            for ($h = 6; $h <= 23; $h++) {
+            // Harian: Slot 24 jam kalender WIB (00:00 s/d 23:00)
+            for ($h = 0; $h <= 23; $h++) {
                 $labels[] = str_pad($h, 2, '0', STR_PAD_LEFT) . ':00';
                 $currentSlots[$h] = 0;
                 $previousSlots[$h] = 0;
@@ -149,15 +90,13 @@ class SABerandaController extends Controller
 
     private function queryBookingData($start, $end)
     {
-        return TrTransaksi::where('status_pembayaran', 'lunas')
-            ->whereBetween('struk_created_at', [$start, $end])
+        return $this->reports->bookingSalesQuery($start, $end)
             ->get(['total_harga', 'struk_created_at']);
     }
 
     private function queryPosData($start, $end)
     {
-        return TrPos::where('status_pembayaran', 'lunas')
-            ->whereBetween('struk_created_at', [$start, $end])
+        return $this->reports->fnbSalesQuery($start, $end)
             ->get(['total_pos', 'struk_created_at']);
     }
 
@@ -230,8 +169,7 @@ class SABerandaController extends Controller
 
         $ruanganCounts = TrTransaksi::join('penetapan_harga', 'tr_transaksi.id_penetapan_harga', '=', 'penetapan_harga.id_penetapan_harga')
             ->join('ms_ruangan', 'penetapan_harga.id_ruangan', '=', 'ms_ruangan.id_ruangan')
-            ->where('tr_transaksi.status_pembayaran', 'lunas')
-            ->whereBetween('tr_transaksi.struk_created_at', [$curStart, $curEnd])
+            ->whereIn('tr_transaksi.id_transaksi', $this->reports->bookingSalesQuery($curStart, $curEnd)->select('id_transaksi'))
             ->selectRaw('ms_ruangan.kategori as kategori, COUNT(*) as total')
             ->groupBy('ms_ruangan.kategori')
             ->pluck('total', 'kategori');
@@ -263,8 +201,7 @@ class SABerandaController extends Controller
         $fnbQty = TrPos::join('tr_pos_detail', 'tr_pos.id_pos', '=', 'tr_pos_detail.id_pos')
             ->join('ms_produk', 'tr_pos_detail.id_produk', '=', 'ms_produk.id_produk')
             ->join('ms_sub_kategori_produk', 'ms_produk.ms_sub_kategori_produk_id_sub_kategori_produk', '=', 'ms_sub_kategori_produk.id_sub_kategori_produk')
-            ->where('tr_pos.status_pembayaran', 'lunas')
-            ->whereBetween('tr_pos.struk_created_at', [$curStart, $curEnd])
+            ->whereIn('tr_pos.id_pos', $this->reports->fnbSalesQuery($curStart, $curEnd)->select('id_pos'))
             ->selectRaw('ms_sub_kategori_produk.sub_kategori_produk as sub_kategori, SUM(tr_pos_detail.jumlah) as total_qty')
             ->groupBy('ms_sub_kategori_produk.sub_kategori_produk')
             ->pluck('total_qty', 'sub_kategori');
@@ -293,14 +230,12 @@ class SABerandaController extends Controller
         // ------------------------------------------------------------
         // 4. Metode Pembayaran (QRIS vs Tunai) — gabungan tr_transaksi + tr_pos, basis jumlah transaksi
         // ------------------------------------------------------------
-        $metodeBooking = TrTransaksi::where('status_pembayaran', 'lunas')
-            ->whereBetween('struk_created_at', [$curStart, $curEnd])
+        $metodeBooking = $this->reports->bookingSalesQuery($curStart, $curEnd)
             ->selectRaw('metode_pembayaran, COUNT(*) as total')
             ->groupBy('metode_pembayaran')
             ->pluck('total', 'metode_pembayaran');
 
-        $metodeFnb = TrPos::where('status_pembayaran', 'lunas')
-            ->whereBetween('struk_created_at', [$curStart, $curEnd])
+        $metodeFnb = $this->reports->fnbSalesQuery($curStart, $curEnd)
             ->selectRaw('metode_pembayaran, COUNT(*) as total')
             ->groupBy('metode_pembayaran')
             ->pluck('total', 'metode_pembayaran');
@@ -330,14 +265,12 @@ class SABerandaController extends Controller
         // 5. Performa Kasir — gabungan jumlah booking + pos yang ditangani tiap admin, top 3
         //    Tidak difilter status: yang dihitung adalah beban penanganan, bukan revenue.
         // ------------------------------------------------------------
-        $kasirBooking = TrTransaksi::whereBetween('created_at', [$curStart, $curEnd])
-            ->whereNotNull('id_admin')
+        $kasirBooking = $this->reports->bookingSalesQuery($curStart, $curEnd)
             ->selectRaw('id_admin, COUNT(*) as total')
             ->groupBy('id_admin')
             ->pluck('total', 'id_admin');
 
-        $kasirPos = TrPos::whereBetween('created_at', [$curStart, $curEnd])
-            ->whereNotNull('id_admin')
+        $kasirPos = $this->reports->fnbSalesQuery($curStart, $curEnd)
             ->selectRaw('id_admin, COUNT(*) as total')
             ->groupBy('id_admin')
             ->pluck('total', 'id_admin');
@@ -361,7 +294,7 @@ class SABerandaController extends Controller
         $performaKasir = [];
         foreach ($topKasir as $idAdmin => $count) {
             $performaKasir[] = [
-                'label'   => $kasirNames[$idAdmin] ?? ('Admin #' . $idAdmin),
+                'label'   => $idAdmin ? ($kasirNames[$idAdmin] ?? ('Admin #' . $idAdmin)) : 'Tidak Teratribusi',
                 'value'   => '(' . $count . ')',
                 'percent' => $this->safePercent($count, $maxKasirCount),
                 'color'   => 'danger',
@@ -371,21 +304,20 @@ class SABerandaController extends Controller
         // ------------------------------------------------------------
         // 6. Laporan Transaksi (Selesai vs Dibatalkan) — hanya dari tr_transaksi
         // ------------------------------------------------------------
-        $statusCounts = TrTransaksi::whereBetween('created_at', [$curStart, $curEnd])
-            ->whereIn('status_sewa', ['selesai', 'dibatalkan'])
-            ->selectRaw('status_sewa, COUNT(*) as total')
-            ->groupBy('status_sewa')
-            ->pluck('total', 'status_sewa');
-
-        $selesaiCount    = (int) ($statusCounts['selesai'] ?? 0);
-        $dibatalkanCount = (int) ($statusCounts['dibatalkan'] ?? 0);
+        $selesaiCount = $this->reports->bookingSalesQuery($curStart, $curEnd)->count()
+            + $this->reports->fnbSalesQuery($curStart, $curEnd)->count();
+        // Tanpa timestamp pembatalan, tanggal record batal hanya catatan operasional.
+        $dibatalkanCount = TrTransaksi::where('status_sewa', 'dibatalkan')
+            ->whereBetween('created_at', [$curStart, $curEnd])->count()
+            + TrPos::where('status_pesanan', 'Dibatalkan')
+            ->whereBetween('created_at', [$curStart, $curEnd])->count();
         $totalStatus     = $selesaiCount + $dibatalkanCount;
         $persenSelesai   = $this->safePercent($selesaiCount, $totalStatus);
         $persenDibatalkan = $this->safePercent($dibatalkanCount, $totalStatus);
 
         $laporanTransaksi = [
             [
-                'label'   => 'Selesai',
+                'label'   => 'Lunas',
                 'value'   => $selesaiCount . ' (' . $persenSelesai . '%)',
                 'percent' => $persenSelesai,
                 'color'   => 'success',
@@ -412,24 +344,13 @@ class SABerandaController extends Controller
     {
         [$curStart, $curEnd, $prevStart, $prevEnd, $periode] = $this->getPeriodRanges($request);
 
-        $totalBookingCount = TrTransaksi::whereBetween('created_at', [$curStart, $curEnd])->count();
-        $totalFnbCount     = TrPos::whereBetween('created_at', [$curStart, $curEnd])->count();
-
-        $bookingSelesaiCount = TrTransaksi::where('status_pembayaran', 'lunas')
-            ->whereBetween('struk_created_at', [$curStart, $curEnd])
-            ->count();
-
-        $fnbLunasCount = TrPos::where('status_pembayaran', 'lunas')
-            ->whereBetween('struk_created_at', [$curStart, $curEnd])
-            ->count();
-
-        $pendapatanBooking = (float) TrTransaksi::where('status_pembayaran', 'lunas')
-            ->whereBetween('struk_created_at', [$curStart, $curEnd])
-            ->sum('total_harga');
-
-        $pendapatanFnb = (float) TrPos::where('status_pembayaran', 'lunas')
-            ->whereBetween('struk_created_at', [$curStart, $curEnd])
-            ->sum('total_pos');
+        $totals = $this->reports->salesTotals($curStart, $curEnd);
+        $totalBookingCount = $totals['booking_count'];
+        $totalFnbCount = $totals['fnb_count'];
+        $bookingSelesaiCount = $totalBookingCount;
+        $fnbLunasCount = $totalFnbCount;
+        $pendapatanBooking = (float) $totals['booking_revenue'];
+        $pendapatanFnb = (float) $totals['fnb_revenue'];
 
         $totalPendapatanVal    = $pendapatanBooking + $pendapatanFnb;
         $totalTransaksiBerhasil = $bookingSelesaiCount + $fnbLunasCount;

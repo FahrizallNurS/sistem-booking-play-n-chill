@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
+use App\Services\ReportService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use App\Models\MsPaket;
@@ -12,6 +13,8 @@ use Carbon\Carbon;
 
 class ProdukLayananController extends Controller
 {
+    public function __construct(private readonly ReportService $reports) {}
+
     // Palet warna khusus grafik pembanding (Maks 5)
     private $colorPalette = ['#10b981', '#f97316', '#0ea5e9', '#8b5cf6', '#ec4899'];
 
@@ -21,58 +24,7 @@ class ProdukLayananController extends Controller
      */
     private function getDateRange(Request $request): array
     {
-        $periode = $request->input('periode', 'bulanan');
-
-        if ($periode === 'mingguan') {
-            $minggu = $request->input('minggu', now()->format('Y-\WW'));
-            if (str_contains($minggu, '-W')) {
-                [$year, $week] = explode('-W', $minggu);
-                $start = Carbon::now()->setISODate((int)$year, (int)$week)->startOfWeek();
-                $end   = Carbon::now()->setISODate((int)$year, (int)$week)->endOfWeek();
-            } else {
-                $start = Carbon::now()->startOfWeek();
-                $end   = Carbon::now()->endOfWeek();
-            }
-
-        } elseif ($periode === 'bulanan') {
-            $bulan = $request->input('bulan', now()->format('Y-m'));
-            try {
-                $start = Carbon::parse($bulan . '-01')->startOfMonth();
-            } catch (\Exception $e) {
-                $start = Carbon::now()->startOfMonth();
-            }
-            $end = $start->copy()->endOfMonth();
-
-        } else {
-            // Default: Harian / Date Range Input
-            $tanggalInput = $request->input('tanggal') ?? $request->input('rentang_tanggal');
-
-            if ($tanggalInput && str_contains($tanggalInput, ' - ')) {
-                // Custom range multi-hari: granularitas per-tanggal di buildAxes(),
-                // jam operasional tidak relevan di sini.
-                $dates = explode(' - ', $tanggalInput);
-                try {
-                    $start = Carbon::parse(trim($dates[0]))->startOfDay();
-                    $end   = Carbon::parse(trim($dates[1]))->endOfDay();
-                } catch (\Exception $e) {
-                    $start = Carbon::today()->setTime(10, 0, 0);
-                    $end   = Carbon::tomorrow()->setTime(1, 59, 59);
-                }
-            } elseif ($tanggalInput) {
-                try {
-                    $start = Carbon::parse($tanggalInput)->setTime(10, 0, 0);
-                    $end   = Carbon::parse($tanggalInput)->addDay()->setTime(1, 59, 59);
-                } catch (\Exception $e) {
-                    $start = Carbon::today()->setTime(10, 0, 0);
-                    $end   = Carbon::tomorrow()->setTime(1, 59, 59);
-                }
-            } else {
-                $start = Carbon::today()->setTime(10, 0, 0);
-                $end   = Carbon::tomorrow()->setTime(1, 59, 59);
-            }
-        }
-
-        return [$start, $end, $periode];
+        return $this->reports->analyticsDateRange($request, 'bulanan');
     }
 
     private function buildAxes($start, $end, $periode): array
@@ -119,10 +71,8 @@ class ProdukLayananController extends Controller
 
         $transactions = DB::table('tr_transaksi')
             ->join('penetapan_harga', 'tr_transaksi.id_penetapan_harga', '=', 'penetapan_harga.id_penetapan_harga')
-            ->where('tr_transaksi.status_pembayaran', 'lunas')
             ->where('penetapan_harga.id_paket', $paketId)
-            ->whereNotNull('tr_transaksi.struk_created_at')
-            ->whereBetween('tr_transaksi.struk_created_at', [$start, $end])
+            ->whereIn('tr_transaksi.id_transaksi', $this->reports->bookingSalesQuery($start, $end)->select('id_transaksi'))
             ->select('tr_transaksi.total_harga', 'tr_transaksi.struk_created_at')
             ->get();
 
@@ -168,10 +118,7 @@ class ProdukLayananController extends Controller
 
     private function getTableRows(Request $request, $start, $end)
     {
-        $revenueSub = DB::table('tr_transaksi')
-            ->where('status_pembayaran', 'lunas')
-            ->whereNotNull('struk_created_at')
-            ->whereBetween('struk_created_at', [$start, $end])
+        $revenueSub = $this->reports->bookingSalesQuery($start, $end)
             ->select(
                 'id_penetapan_harga',
                 DB::raw('SUM(total_harga) as total'),
@@ -398,9 +345,7 @@ class ProdukLayananController extends Controller
 
        return DB::table('tr_transaksi')
         ->join('penetapan_harga', 'tr_transaksi.id_penetapan_harga', '=', 'penetapan_harga.id_penetapan_harga')
-        ->where('tr_transaksi.status_pembayaran', 'lunas')
-        ->whereNotNull('tr_transaksi.struk_created_at')
-        ->whereBetween('tr_transaksi.struk_created_at', [$start, $end])
+        ->whereIn('tr_transaksi.id_transaksi', $this->reports->bookingSalesQuery($start, $end)->select('id_transaksi'))
         ->whereIn('penetapan_harga.id_paket', $availableIds)
         ->select('penetapan_harga.id_paket', DB::raw('SUM(tr_transaksi.total_harga) as total_revenue'))
         ->groupBy('penetapan_harga.id_paket')

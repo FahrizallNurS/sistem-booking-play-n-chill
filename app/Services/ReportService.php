@@ -5,6 +5,11 @@ namespace App\Services;
 use App\Models\TrPos;
 use App\Models\TrTransaksi;
 use Carbon\CarbonImmutable;
+use Carbon\Carbon;
+use Carbon\CarbonInterface;
+use Illuminate\Http\Request;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
@@ -27,6 +32,117 @@ class ReportService
     private const VALID_KINDS = ['semua', 'booking', 'fnb'];
     private const VALID_STATUSES = ['', 'selesai', 'dibatalkan'];
     private const VALID_SOURCES = ['', 'Kasir', 'Online'];
+
+    /**
+     * Analytics share the same WIB calendar as the transaction report.
+     * The end supplied to older chart controllers is the final *inclusive* second.
+     * Query filters below convert it back to the half-open interval [start, end).
+     *
+     * @return array{Carbon, Carbon, string}
+     */
+    public function analyticsDateRange(Request $request, string $defaultPeriod = 'harian'): array
+    {
+        $period = (string) $request->input('periode', $defaultPeriod);
+        $this->assertAllowed('periode', $period, self::VALID_PERIODS);
+
+        // Existing date-range picker supplies e.g. "20 Oct 2026 - 22 Oct 2026".
+        // Only analytics use this additional filter; standard reports use a single date.
+        $range = (string) ($request->input('tanggal') ?: $request->input('rentang_tanggal', ''));
+        if ($period === 'harian' && str_contains($range, ' - ')) {
+            $parts = explode(' - ', $range);
+            if (count($parts) !== 2) {
+                throw ValidationException::withMessages(['tanggal' => 'Rentang tanggal tidak valid.']);
+            }
+            try {
+                $start = CarbonImmutable::parse(trim($parts[0]), self::TIMEZONE)->startOfDay();
+                $lastDay = CarbonImmutable::parse(trim($parts[1]), self::TIMEZONE)->startOfDay();
+            } catch (\Throwable $e) {
+                throw ValidationException::withMessages(['tanggal' => 'Rentang tanggal tidak valid.']);
+            }
+            if ($lastDay->lessThan($start)) {
+                throw ValidationException::withMessages(['tanggal' => 'Rentang tanggal terbalik.']);
+            }
+            $endExclusive = $lastDay->addDay();
+        } else {
+            // Filter kosong dari form AJAX dianggap tidak diisi, bukan tanggal invalid.
+            $periodFilters = array_filter($request->all(), static fn ($value) => $value !== null && $value !== '');
+            [$start, $endExclusive] = $this->periodBounds($periodFilters, $period);
+        }
+
+        return [Carbon::instance($start), Carbon::instance($endExclusive->subSecond()), $period];
+    }
+
+    /**
+     * The previous comparison uses a preceding period of equal calendar scope.
+     * Monthly comparisons are full calendar months, not an arbitrary 30-day window.
+     *
+     * @return array{Carbon, Carbon, Carbon, Carbon, string}
+     */
+    public function analyticsComparisonRanges(Request $request, string $defaultPeriod = 'bulanan'): array
+    {
+        [$start, $end, $period] = $this->analyticsDateRange($request, $defaultPeriod);
+
+        if ($period === 'bulanan') {
+            $previousStart = $start->copy()->subMonthNoOverflow()->startOfMonth();
+            $previousEnd = $previousStart->copy()->endOfMonth()->setTime(23, 59, 59);
+        } elseif ($period === 'mingguan') {
+            $previousStart = $start->copy()->subWeek();
+            $previousEnd = $end->copy()->subWeek();
+        } else {
+            $days = (int) $start->copy()->startOfDay()->diffInDays($end->copy()->startOfDay()) + 1;
+            $previousStart = $start->copy()->subDays($days);
+            $previousEnd = $end->copy()->subDays($days);
+        }
+
+        return [$start, $end, $previousStart, $previousEnd, $period];
+    }
+
+    /**
+     * A single SQL definition of a valid sale for all controllers.
+     * Qualified columns make these scopes safe on joined aggregate queries.
+     * Booking cancellation and F&B cancellation remain operational flags.
+     *
+     * @template T of EloquentBuilder|QueryBuilder
+     * @param T $query
+     * @return T
+     */
+    public function applyBookingSale($query, CarbonInterface $start, CarbonInterface $endInclusive)
+    {
+        return $this->saleScope($query, 'tr_transaksi', 'status_sewa', $start, $endInclusive);
+    }
+
+    /**
+     * @template T of EloquentBuilder|QueryBuilder
+     * @param T $query
+     * @return T
+     */
+    public function applyFnbSale($query, CarbonInterface $start, CarbonInterface $endInclusive)
+    {
+        return $this->saleScope($query, 'tr_pos', 'status_pesanan', $start, $endInclusive);
+    }
+
+    /** @return EloquentBuilder<TrTransaksi> */
+    public function bookingSalesQuery(CarbonInterface $start, CarbonInterface $endInclusive): EloquentBuilder
+    {
+        return $this->applyBookingSale(TrTransaksi::query(), $start, $endInclusive);
+    }
+
+    /** @return EloquentBuilder<TrPos> */
+    public function fnbSalesQuery(CarbonInterface $start, CarbonInterface $endInclusive): EloquentBuilder
+    {
+        return $this->applyFnbSale(TrPos::query(), $start, $endInclusive);
+    }
+
+    private function saleScope($query, string $table, string $operationalStatus, CarbonInterface $start, CarbonInterface $endInclusive)
+    {
+        $endExclusive = $endInclusive->copy()->addSecond();
+
+        return $query->where("{$table}.status_pembayaran", 'lunas')
+            ->whereNotNull("{$table}.struk_created_at")
+            ->where("{$table}.{$operationalStatus}", '!=', 'dibatalkan')
+            ->where("{$table}.struk_created_at", '>=', $start->format('Y-m-d H:i:s'))
+            ->where("{$table}.struk_created_at", '<', $endExclusive->format('Y-m-d H:i:s'));
+    }
 
     /**
      * @param array<string, mixed> $filters
@@ -105,8 +221,8 @@ class ReportService
             'statusTransaksi' => $statusTransaksi,
             'sumber' => $sumber,
             'idAdmin' => $idAdmin,
-            'totalBooking' => $bookings->count(),
-            'totalFnb' => $fnb->count(),
+            'totalBooking' => $bookingSelesai,
+            'totalFnb' => $fnbSelesai,
             // Nama key lama dipertahankan untuk kompatibilitas Blade tahap A.
             // "Selesai" di sini berarti penjualan FINAL, bukan selesai bermain/disajikan.
             'bookingSelesai' => $bookingSelesai,
@@ -198,10 +314,7 @@ class ReportService
         $query = TrTransaksi::with(['pengguna', 'admin', 'penetapanHarga.ruangan', 'penetapanHarga.paket'])
             ->where(function ($query) use ($start, $endExclusive) {
                 $query->where(function ($sale) use ($start, $endExclusive) {
-                    $sale->where('status_pembayaran', 'lunas')
-                        ->whereNotNull('struk_created_at')
-                        ->where('status_sewa', '!=', 'dibatalkan');
-                    $this->applyRange($sale, 'struk_created_at', $start, $endExclusive);
+                    $this->applyBookingSale($sale, $start, $endExclusive->subSecond());
                 })->orWhere(function ($cancelled) use ($start, $endExclusive) {
                     // Tanpa timestamp pembatalan, catatan batal memakai created_at.
                     // Ini bukan penjualan dan tidak masuk omzet.
@@ -240,10 +353,7 @@ class ReportService
         $query = TrPos::with(['pengguna', 'admin', 'transaksi.penetapanHarga.ruangan', 'details.produk'])
             ->where(function ($query) use ($start, $endExclusive) {
                 $query->where(function ($sale) use ($start, $endExclusive) {
-                    $sale->where('status_pembayaran', 'lunas')
-                        ->whereNotNull('struk_created_at')
-                        ->where('status_pesanan', '!=', 'Dibatalkan');
-                    $this->applyRange($sale, 'struk_created_at', $start, $endExclusive);
+                    $this->applyFnbSale($sale, $start, $endExclusive->subSecond());
                 })->orWhere(function ($cancelled) use ($start, $endExclusive) {
                     $cancelled->where('status_pesanan', 'Dibatalkan');
                     $this->applyRange($cancelled, 'created_at', $start, $endExclusive);
@@ -298,6 +408,20 @@ class ReportService
             'TUNAI' => 'Cash',
             default => '-',
         };
+    }
+
+    /** Summary of all finalized sales for an analytics period, independent of chart pagination. */
+    public function salesTotals(CarbonInterface $start, CarbonInterface $endInclusive): array
+    {
+        $booking = $this->bookingSalesQuery($start, $endInclusive);
+        $fnb = $this->fnbSalesQuery($start, $endInclusive);
+
+        return [
+            'booking_count' => (clone $booking)->count(),
+            'fnb_count' => (clone $fnb)->count(),
+            'booking_revenue' => (int) (clone $booking)->sum('total_harga'),
+            'fnb_revenue' => (int) (clone $fnb)->sum('total_pos'),
+        ];
     }
 
     private function applyRange($query, string $column, CarbonImmutable $start, CarbonImmutable $endExclusive): void

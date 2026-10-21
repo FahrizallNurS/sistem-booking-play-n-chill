@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
+use App\Services\ReportService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use App\Models\MsSubKategoriProduk;
@@ -10,6 +11,8 @@ use Carbon\Carbon;
 
 class AnalisisPendapatanController extends Controller
 {
+    public function __construct(private readonly ReportService $reports) {}
+
     // Palet warna untuk kategori F&B (dinamis, max terpakai bergantung colorIndex).
     // Regular & Private Room TIDAK pakai palet ini, warnanya fixed dari config('category-colors').
     private $colorPalette = ['#8b5cf6', '#0ea5e9', '#eab308', '#ec4899', '#14b8a6', '#f97316'];
@@ -20,55 +23,7 @@ class AnalisisPendapatanController extends Controller
      */
     private function getDateRange(Request $request): array
     {
-        $periode = $request->input('periode', 'bulanan');
-
-        if ($periode === 'mingguan') {
-            $minggu = $request->input('minggu', now()->format('Y-\WW'));
-            if (str_contains($minggu, '-W')) {
-                [$year, $week] = explode('-W', $minggu);
-                $start = Carbon::now()->setISODate((int) $year, (int) $week)->startOfWeek();
-                $end   = Carbon::now()->setISODate((int) $year, (int) $week)->endOfWeek();
-            } else {
-                $start = Carbon::now()->startOfWeek();
-                $end   = Carbon::now()->endOfWeek();
-            }
-        } elseif ($periode === 'bulanan') {
-            $bulan = $request->input('bulan', now()->format('Y-m'));
-            try {
-                $start = Carbon::parse($bulan . '-01')->startOfMonth();
-            } catch (\Exception $e) {
-                $start = Carbon::now()->startOfMonth();
-            }
-            $end = $start->copy()->endOfMonth();
-        } else {
-            $tanggalInput = $request->input('tanggal') ?? $request->input('rentang_tanggal');
-
-            if ($tanggalInput && str_contains($tanggalInput, ' - ')) {
-                // Custom range multi-hari: granularitas per-tanggal di buildAxes(),
-                // jam operasional tidak relevan di sini.
-                $dates = explode(' - ', $tanggalInput);
-                try {
-                    $start = Carbon::parse(trim($dates[0]))->startOfDay();
-                    $end   = Carbon::parse(trim($dates[1]))->endOfDay();
-                } catch (\Exception $e) {
-                    $start = Carbon::today()->setTime(10, 0, 0);
-                    $end   = Carbon::tomorrow()->setTime(1, 59, 59);
-                }
-            } elseif ($tanggalInput) {
-                try {
-                    $start = Carbon::parse($tanggalInput)->setTime(10, 0, 0);
-                    $end   = Carbon::parse($tanggalInput)->addDay()->setTime(1, 59, 59);
-                } catch (\Exception $e) {
-                    $start = Carbon::today()->setTime(10, 0, 0);
-                    $end   = Carbon::tomorrow()->setTime(1, 59, 59);
-                }
-            } else {
-                $start = Carbon::today()->setTime(10, 0, 0);
-                $end   = Carbon::tomorrow()->setTime(1, 59, 59);
-            }
-        }
-
-        return [$start, $end, $periode];
+        return $this->reports->analyticsDateRange($request, 'bulanan');
     }
 
     private function buildAxes($start, $end, $periode): array
@@ -77,8 +32,8 @@ class AnalisisPendapatanController extends Controller
         $slots = [];
 
         if ($periode === 'harian') {
-            // Jam operasional: 10:00 - 01:00 (lewat tengah malam)
-            $hours = array_merge(range(10, 23), [0, 1]);
+            // Periode kalender WIB, semua jam 00:00-23:00
+            $hours = range(0, 23);
             foreach ($hours as $i) {
                 $hour = str_pad($i, 2, '0', STR_PAD_LEFT);
                 $labels[] = $hour . ':00';
@@ -165,9 +120,8 @@ class AnalisisPendapatanController extends Controller
             $rows = DB::table('tr_transaksi')
                 ->join('penetapan_harga', 'tr_transaksi.id_penetapan_harga', '=', 'penetapan_harga.id_penetapan_harga')
                 ->join('ms_ruangan', 'penetapan_harga.id_ruangan', '=', 'ms_ruangan.id_ruangan')
-                ->where('tr_transaksi.status_pembayaran', 'lunas')
                 ->where('ms_ruangan.kategori', $value)
-                ->whereBetween('tr_transaksi.struk_created_at', [$start, $end])
+                ->whereIn('tr_transaksi.id_transaksi', $this->reports->bookingSalesQuery($start, $end)->select('id_transaksi'))
                 ->select('tr_transaksi.total_harga as nominal', 'tr_transaksi.struk_created_at as waktu')
                 ->get();
         } else {
@@ -175,9 +129,8 @@ class AnalisisPendapatanController extends Controller
                 ->join('tr_pos', 'tr_pos_detail.id_pos', '=', 'tr_pos.id_pos')
                 ->join('ms_produk', 'tr_pos_detail.id_produk', '=', 'ms_produk.id_produk')
                 ->join('ms_sub_kategori_produk', 'ms_produk.ms_sub_kategori_produk_id_sub_kategori_produk', '=', 'ms_sub_kategori_produk.id_sub_kategori_produk')
-                ->where('tr_pos.status_pembayaran', 'lunas')
                 ->where('ms_sub_kategori_produk.kategori_produk', $value)
-                ->whereBetween('tr_pos.struk_created_at', [$start, $end])
+                ->whereIn('tr_pos.id_pos', $this->reports->fnbSalesQuery($start, $end)->select('id_pos'))
                 ->select('tr_pos_detail.subtotal as nominal', 'tr_pos.struk_created_at as waktu')
                 ->get();
         }
@@ -215,8 +168,7 @@ class AnalisisPendapatanController extends Controller
         $booking = DB::table('tr_transaksi')
             ->join('penetapan_harga', 'tr_transaksi.id_penetapan_harga', '=', 'penetapan_harga.id_penetapan_harga')
             ->join('ms_ruangan', 'penetapan_harga.id_ruangan', '=', 'ms_ruangan.id_ruangan')
-            ->where('tr_transaksi.status_pembayaran', 'lunas')
-            ->whereBetween('tr_transaksi.struk_created_at', [$start, $end])
+            ->whereIn('tr_transaksi.id_transaksi', $this->reports->bookingSalesQuery($start, $end)->select('id_transaksi'))
             ->select('ms_ruangan.kategori as kategori', DB::raw('COUNT(*) as trx'), DB::raw('SUM(tr_transaksi.total_harga) as total'))
             ->groupBy('ms_ruangan.kategori')
             ->get();
@@ -229,8 +181,7 @@ class AnalisisPendapatanController extends Controller
             ->join('tr_pos', 'tr_pos_detail.id_pos', '=', 'tr_pos.id_pos')
             ->join('ms_produk', 'tr_pos_detail.id_produk', '=', 'ms_produk.id_produk')
             ->join('ms_sub_kategori_produk', 'ms_produk.ms_sub_kategori_produk_id_sub_kategori_produk', '=', 'ms_sub_kategori_produk.id_sub_kategori_produk')
-            ->where('tr_pos.status_pembayaran', 'lunas')
-            ->whereBetween('tr_pos.struk_created_at', [$start, $end])
+            ->whereIn('tr_pos.id_pos', $this->reports->fnbSalesQuery($start, $end)->select('id_pos'))
             ->select(
                 'ms_sub_kategori_produk.kategori_produk as kategori',
                 DB::raw('COUNT(DISTINCT tr_pos.id_pos) as trx'),

@@ -10,7 +10,7 @@
     <div class="row align-items-center">
         <div class="col-sm-6">
             <h1 class="font-weight-bold text-dark m-0" style="font-size: 28px; letter-spacing: -0.5px;">Produk F&B</h1>
-            <p class="text-muted mb-0" style="font-size: 14px;">Analisis performa pendapatan berdasarkan jenis produk F&B Play N Chill.</p>
+            <p class="text-muted mb-0" style="font-size: 14px;">Analisis penjualan produk dari nota F&amp;B lunas berstruk berdasarkan tanggal struk.</p>
         </div>
     </div>
 </div>
@@ -67,7 +67,7 @@
                         <th class="py-3 border-0 text-muted" style="font-size: 11px;">NAMA PRODUK</th>
                         <th class="py-3 border-0 text-muted" style="font-size: 11px;">KATEGORI PRODUK</th>
                         <th class="py-3 border-0 text-muted" style="font-size: 11px;">SUB.KATEGORI PRODUK</th>
-                        <th class="py-3 border-0 text-muted text-center" style="font-size: 11px;">STATUS</th>
+                        <th class="py-3 border-0 text-muted text-center" style="font-size: 11px;">STATUS PRODUK</th>
                         <th class="py-3 border-0 text-muted text-right" style="font-size: 11px;">TOTAL PENDAPATAN</th>
                         <th class="py-3 border-0 text-muted text-center" style="font-size: 11px;">KONTRIBUSI %</th>
                         <th class="py-3 border-0 text-muted text-right" style="font-size: 11px;">RATA-RATA/TRX</th>

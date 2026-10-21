@@ -9,7 +9,7 @@
     <div class="row align-items-center">
         <div class="col-sm-12">
             <h1 class="font-weight-bold text-dark m-0" style="font-size: 28px; letter-spacing: -0.5px;">Produk Layanan</h1>
-            <p class="text-muted mb-0" style="font-size: 14px;">Analisis performa pendapatan berdasarkan jenis layanan Play N Chill.</p>
+            <p class="text-muted mb-0" style="font-size: 14px;">Analisis penjualan layanan dari booking lunas berstruk berdasarkan tanggal struk.</p>
         </div>
     </div>
 </div>
@@ -65,7 +65,7 @@
                                 <th class="py-3 border-0 text-muted" style="font-size: 11px;">KATEGORI</th>
                                 <th class="py-3 border-0 text-muted" style="font-size: 11px;">SUB KATEGORI</th>
                                 <th class="py-3 border-0 text-muted" style="font-size: 11px;">HARGA JUAL</th>
-                                <th class="py-3 border-0 text-muted text-center" style="font-size: 11px;">SATUAN JAM</th>
+                                <th class="py-3 border-0 text-muted text-center" style="font-size: 11px;">DURASI PAKET (JAM)</th>
                                 <th class="py-3 border-0 text-muted" style="font-size: 11px;">SKU</th>
                                 <th class="py-3 border-0 text-muted text-right" style="font-size: 11px;">TOTAL PENDAPATAN</th>
                                 <th class="py-3 border-0 text-muted text-center" style="font-size: 11px;">KONTRIBUSI %</th>

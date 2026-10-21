@@ -7,7 +7,7 @@
 @php
     $metrics = [
         ['id' => 'val-pendapatan', 'title' => 'Total Pendapatan', 'value' => $metricsData['total_pendapatan'], 'unit' => null, 'icon' => 'fa-wallet', 'color' => 'primary'],
-        ['id' => 'val-booking', 'title' => 'Total Booking', 'value' => $metricsData['total_booking'], 'unit' => 'Sesi', 'icon' => 'fa-calendar-check', 'color' => 'warning'],
+        ['id' => 'val-booking', 'title' => 'Total Booking', 'value' => $metricsData['total_booking'], 'unit' => 'Transaksi', 'icon' => 'fa-calendar-check', 'color' => 'warning'],
         ['id' => 'val-fnb', 'title' => 'Transaksi F&B', 'value' => $metricsData['total_fnb'], 'unit' => 'Struk', 'icon' => 'fa-utensils', 'color' => 'success'],
         ['id' => 'val-rata-rata', 'title' => 'Rata-rata Transaksi', 'value' => $metricsData['rata_rata'], 'unit' => null, 'icon' => 'fa-calculator', 'color' => 'danger'],
     ];
@@ -18,7 +18,7 @@
     <div class="row align-items-center">
         <div class="col-sm-6">
             <h1 class="font-weight-bold text-dark m-0" style="font-size: 28px; letter-spacing: -0.5px;">Dashboard</h1>
-            <p class="text-muted mb-0" style="font-size: 14px;">Ringkasan performa dan analisis bisnis PlayNChill.</p>
+            <p class="text-muted mb-0" style="font-size: 14px;">Ringkasan transaksi lunas berstruk dan performa bisnis PlayNChill.</p>
         </div>
     </div>
 </div>

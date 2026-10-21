@@ -9,7 +9,7 @@
     <div class="row align-items-center">
         <div class="col-sm-12">
             <h1 class="font-weight-bold text-dark m-0" style="font-size: 28px; letter-spacing: -0.5px;">Pendapatan per Kasir</h1>
-            <p class="text-muted mb-0" style="font-size: 14px;">Analisis pendapatan per kasir.</p>
+            <p class="text-muted mb-0" style="font-size: 14px;">Analisis penjualan lunas berstruk per kasir, termasuk Tidak Teratribusi.</p>
         </div>
     </div>
 </div>
@@ -32,7 +32,7 @@
         <div class="col-12">
             <x-card>
                 <x-slot name="title">Performa Kasir</x-slot>
-                <x-slot name="subtitle">Akumulasi pendapatan harian (IDR)</x-slot>
+                <x-slot name="subtitle">Akumulasi penjualan sesuai periode (IDR)</x-slot>
 
                 <x-slot name="header">
                     <div id="kasirChart-header-legend" class="chart-legend-wrap d-none d-md-flex align-items-center" style="font-size: 12px;"></div>
@@ -54,15 +54,15 @@
                     <tr style="background-color: #faf5ff;">
                         <th class="py-3 px-4 border-0 text-muted" style="font-size: 11px;">NO</th>
                         <th class="py-3 border-0 text-muted" style="font-size: 11px;">NAMA KASIR</th>
-                        <th class="py-3 border-0 text-muted text-right" style="font-size: 11px;">TRANSAKSI BOOKING</th>
-                        <th class="py-3 border-0 text-muted text-right" style="font-size: 11px;">TRANSAKSI F&B</th>
-                        <th class="py-3 border-0 text-muted text-right" style="font-size: 11px;">JUMLAH REFUND</th>
+                        <th class="py-3 border-0 text-muted text-right" style="font-size: 11px;">PENJUALAN BOOKING</th>
+                        <th class="py-3 border-0 text-muted text-right" style="font-size: 11px;">PENJUALAN F&amp;B</th>
+                        <th class="py-3 border-0 text-muted text-right" style="font-size: 11px;">REFUND (RP)</th>
                         <th class="py-3 border-0 text-muted text-right" style="font-size: 11px;">TOTAL PENDAPATAN</th>
                     </tr>
                 </x-slot>
 
                 <tbody id="kasir-table-body">
-                    @foreach($tableData as $index => $row)
+                    @forelse($tableData as $index => $row)
                         <tr>
                             <td class="px-4 text-muted py-3" style="font-size: 13px;">{{ $index + 1 }}</td>
                             <td class="text-dark py-3" style="font-size: 13px;">{{ $row['nama'] }}</td>
@@ -71,12 +71,14 @@
                             <td class="text-muted text-right py-3" style="font-size: 13px;">Rp {{ number_format($row['refund'], 0, ',', '.') }}</td>
                             <td class="text-dark font-weight-bold text-right py-3" style="font-size: 13px;">Rp {{ number_format($row['total'], 0, ',', '.') }}</td>
                         </tr>
-                    @endforeach
+                    @empty
+                        <tr><td colspan="6" class="text-center text-muted py-4">Tidak ada penjualan pada periode ini.</td></tr>
+                    @endforelse
                 </tbody>
 
                 <x-slot name="footer">
                     <div class="d-flex justify-content-between align-items-center w-100">
-                        <span id="footer-info" class="text-muted" style="font-size: 13px;">Menampilkan 1 hingga {{ count($tableData) }} dari {{ count($tableData) }} entri</span>
+                        <span id="footer-info" class="text-muted" style="font-size: 13px;">Menampilkan {{ count($tableData) ? 1 : 0 }} hingga {{ count($tableData) }} dari {{ count($tableData) }} entri</span>
                         <div class="btn-group">
                             <button class="btn btn-sm btn-light border text-muted">Sebelumnya</button>
                             <button class="btn btn-sm btn-primary" style="background-color: #6f42c1; border-color: #6f42c1;">1</button>
@@ -151,6 +153,19 @@ label {
         }));
     }
 
+    function escapeKasirLabel(value) {
+        return $('<div>').text(String(value ?? '')).html();
+    }
+
+    function updateKasirTable(res) {
+        const total = Number(res.total) || 0;
+        const emptyRow = '<tr><td colspan="6" class="text-center text-muted py-4">Tidak ada penjualan pada periode ini.</td></tr>';
+        $('#kasir-table-body').html(total ? res.html : emptyRow);
+        $('#footer-info').text(total
+            ? `Menampilkan 1 hingga ${total} dari ${total} entri`
+            : 'Menampilkan 0 dari 0 entri');
+    }
+
     function getUnusedKasirs(keyword = '') {
         const usedIds = kasirChart.data.datasets.map(ds => ds.id_kasir);
         const kw = keyword.toLowerCase();
@@ -169,7 +184,7 @@ label {
             headerHTML += `
                 <div class="d-flex align-items-center" style="gap:4px;">
                     <div class="rounded-circle" style="width: 10px; height: 10px; background-color: ${item.borderColor};"></div>
-                    <span class="text-dark">${item.label}</span>
+                    <span class="text-dark">${escapeKasirLabel(item.label)}</span>
                 </div>
             `;
         });
@@ -181,7 +196,7 @@ label {
             boxesHTML += `
                 <div class="legend-box ${boxClass} border rounded-3 p-3 bg-white flex-fill" style="min-width: 170px; border-top-color: ${item.borderColor} !important;">
                     <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="font-weight-bold text-dark" style="font-size: 13px; cursor: pointer;" onclick="toggleDataset(${index})">${item.label}</span>
+                        <span class="font-weight-bold text-dark" style="font-size: 13px; cursor: pointer;" onclick="toggleDataset(${index})">${escapeKasirLabel(item.label)}</span>
                         <i class="fas fa-times text-muted" style="font-size: 13px; cursor: pointer;" onclick="removeDataset(${index})" title="Hapus Pembanding"></i>
                     </div>
                 </div>
@@ -232,7 +247,7 @@ label {
             return `<div class="list-group-item border-0 text-muted text-center py-3" style="font-size: 12px;">Data tidak ditemukan</div>`;
         }
         return items.map(k =>
-            `<div class="list-group-item autocomplete-item border-0 border-bottom" data-id="${k.id_pengguna}">${k.nama_pengguna}</div>`
+            `<div class="list-group-item autocomplete-item border-0 border-bottom" data-id="${k.id_pengguna}">${escapeKasirLabel(k.nama_pengguna)}</div>`
         ).join('');
     }
 
@@ -286,8 +301,7 @@ label {
 
         $.get(window.location.href, formData + '&kasir_ids=' + kasirIds.join(','), function(res) {
             if (res.success) {
-                $('#kasir-table-body').html(res.html);
-                $('#footer-info').text('Menampilkan 1 hingga ' + res.total + ' dari ' + res.total + ' entri');
+                updateKasirTable(res);
             }
         });
     }
@@ -370,8 +384,7 @@ label {
                         availableKasirs = res.availableKasirs;
                     }
 
-                    $('#kasir-table-body').html(res.html);
-                    $('#footer-info').text('Menampilkan 1 hingga ' + res.total + ' dari ' + res.total + ' entri');
+                    updateKasirTable(res);
 
                     addCardOpen = false;
                     kasirChart.update();

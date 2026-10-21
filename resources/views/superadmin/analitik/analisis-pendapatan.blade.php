@@ -9,7 +9,7 @@
     <div class="row align-items-center">
         <div class="col-sm-12">
             <h1 class="font-weight-bold text-dark m-0" style="font-size: 28px; letter-spacing: -0.5px;">Analisis Pendapatan</h1>
-            <p class="text-muted mb-0" style="font-size: 14px;">Analisis performa pendapatan berdasarkan kategori bisnis Play N Chill (Booking &amp; F&amp;B).</p>
+            <p class="text-muted mb-0" style="font-size: 14px;">Analisis penjualan lunas berstruk per kategori Booking &amp; F&amp;B berdasarkan tanggal struk.</p>
         </div>
     </div>
 </div>

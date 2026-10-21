@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
+use App\Services\ReportService;
 use Illuminate\Http\Request;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
@@ -12,6 +13,8 @@ use App\Models\TrTransaksi;
 
 class PenjualanKasirController extends Controller
 {
+    public function __construct(private readonly ReportService $reports) {}
+
     // Palet warna khusus grafik pembanding (maks 5, samain sama warna asli halaman ini)
     private $colorPalette = ['#7c3aed', '#10b981', '#f59e0b', '#3b82f6', '#ef4444'];
 
@@ -20,29 +23,7 @@ class PenjualanKasirController extends Controller
     // =======================================================
     private function getDateRange(Request $request): array
     {
-        $periode = $request->input('periode', 'harian');
-
-        if ($periode === 'harian') {
-            $val = $request->input('tanggal', Carbon::now()->format('Y-m-d'));
-            $baseDateStart = Carbon::parse($val);
-            $start = $baseDateStart->copy()->startOfDay();
-            $end   = $baseDateStart->copy()->endOfDay();
-        } elseif ($periode === 'mingguan') {
-            $val = $request->input('minggu', Carbon::now()->format('Y-\WW'));
-            $baseDateStart = Carbon::now();
-            if (preg_match('/^(\d{4})-W(\d{2})$/', $val, $matches)) {
-                $baseDateStart->setISODate($matches[1], $matches[2]);
-            }
-            $start = $baseDateStart->copy()->startOfWeek();
-            $end   = $baseDateStart->copy()->endOfWeek();
-        } else {
-            $val = $request->input('bulan', Carbon::now()->format('Y-m'));
-            $baseDateStart = Carbon::parse($val . '-01');
-            $start = $baseDateStart->copy()->startOfMonth();
-            $end   = $baseDateStart->copy()->endOfMonth();
-        }
-
-        return [$start, $end, $periode];
+        return $this->reports->analyticsDateRange($request, 'harian');
     }
 
     // =======================================================
@@ -54,7 +35,7 @@ class PenjualanKasirController extends Controller
         $slots = [];
 
         if ($periode === 'harian') {
-            for ($i = 6; $i <= 23; $i++) {
+            for ($i = 0; $i <= 23; $i++) {
                 $hour = str_pad($i, 2, '0', STR_PAD_LEFT);
                 $labels[] = $hour . ':00';
                 $slots[$hour] = 0;
@@ -85,31 +66,35 @@ class PenjualanKasirController extends Controller
     // =======================================================
     private function fetchDatasetForKasir($kasirId, $start, $end, $periode, $colorIndex)
     {
-        $kasir = User::where('id_pengguna', $kasirId)->where('role', 'admin')->first();
-        if (!$kasir) return null;
+        $kasir = (int) $kasirId === 0
+            ? (object) ['nama_pengguna' => 'Tidak Teratribusi']
+            : User::where('id_pengguna', $kasirId)->first();
+        $namaKasir = $kasir?->nama_pengguna ?? ('Admin #' . $kasirId);
 
         $axes = $this->buildAxes($start, $end, $periode);
         $slots = $axes['slots'];
 
-        $transaksiPos = TrPos::whereBetween('created_at', [$start, $end])
-            ->whereNotIn('status_pesanan', ['Dibatalkan'])
-            ->where('id_admin', $kasirId)
-            ->get(['total_pos', 'created_at']);
-
-        $transaksiBooking = TrTransaksi::whereBetween('created_at', [$start, $end])
-            ->whereNotIn('status_sewa', ['Batal', 'Dibatalkan'])
-            ->where('id_admin', $kasirId)
-            ->get(['total_harga', 'created_at']);
+        $fnbQuery = $this->reports->fnbSalesQuery($start, $end);
+        $bookingQuery = $this->reports->bookingSalesQuery($start, $end);
+        if ((int) $kasirId === 0) {
+            $fnbQuery->whereNull('id_admin');
+            $bookingQuery->whereNull('id_admin');
+        } else {
+            $fnbQuery->where('id_admin', $kasirId);
+            $bookingQuery->where('id_admin', $kasirId);
+        }
+        $transaksiPos = $fnbQuery->get(['total_pos', 'struk_created_at']);
+        $transaksiBooking = $bookingQuery->get(['total_harga', 'struk_created_at']);
 
         foreach ($transaksiPos as $trx) {
-            $key = $this->resolveSlotKey($trx->created_at, $periode);
+            $key = $this->resolveSlotKey($trx->struk_created_at, $periode);
             if (array_key_exists($key, $slots)) {
                 $slots[$key] += (float) $trx->total_pos;
             }
         }
 
         foreach ($transaksiBooking as $trx) {
-            $key = $this->resolveSlotKey($trx->created_at, $periode);
+            $key = $this->resolveSlotKey($trx->struk_created_at, $periode);
             if (array_key_exists($key, $slots)) {
                 $slots[$key] += (float) $trx->total_harga;
             }
@@ -117,7 +102,7 @@ class PenjualanKasirController extends Controller
 
         return [
             'id_kasir' => (int) $kasirId,
-            'label'    => $kasir->nama_pengguna,
+            'label'    => $namaKasir,
             'data'     => array_values($slots),
             'color'    => $this->colorPalette[$colorIndex % count($this->colorPalette)],
         ];
@@ -129,14 +114,35 @@ class PenjualanKasirController extends Controller
     // =======================================================
     private function getAvailableKasirs(Request $request)
     {
-        $kasirFilter = $request->input('nama_kasir', 'semua');
+        [$start, $end] = $this->getDateRange($request);
+        $kasirFilter = (string) $request->input('nama_kasir', 'semua');
 
-        $query = User::where('role', 'admin');
+        // Termasuk user yang dahulu menangani transaksi meski role kini berubah.
+        $salesIds = $this->reports->bookingSalesQuery($start, $end)
+            ->whereNotNull('id_admin')->distinct()->pluck('id_admin')
+            ->concat($this->reports->fnbSalesQuery($start, $end)
+                ->whereNotNull('id_admin')->distinct()->pluck('id_admin'))
+            ->map(fn ($id) => (int) $id)->unique()->values();
+
+        $kasirs = User::where('role', 'admin')
+            ->orWhereIn('id_pengguna', $salesIds->all())
+            ->get(['id_pengguna', 'nama_pengguna']);
+        $knownIds = $kasirs->pluck('id_pengguna')->map(fn ($id) => (int) $id)->all();
+        foreach ($salesIds as $id) {
+            if (!in_array($id, $knownIds, true)) {
+                $kasirs->push((object) [
+                    'id_pengguna' => $id,
+                    'nama_pengguna' => 'Admin #' . $id,
+                ]);
+            }
+        }
+        $kasirs->push((object) ['id_pengguna' => 0, 'nama_pengguna' => 'Tidak Teratribusi']);
+
         if ($kasirFilter !== 'semua') {
-            $query->where('id_pengguna', $kasirFilter);
+            $kasirs = $kasirs->filter(fn ($k) => (string) $k->id_pengguna === $kasirFilter)->values();
         }
 
-        return $query->get();
+        return $kasirs;
     }
 
     // =======================================================
@@ -160,24 +166,21 @@ class PenjualanKasirController extends Controller
             }
         }
 
-        // Default: Top-4 kasir berdasar total pendapatan (booking + F&B) di periode aktif
+        // Top 4 berdasarkan omzet penjualan yang sama dengan laporan.
         $revenuePerKasir = [];
         foreach ($availableIds as $id) {
-            $fnb = TrPos::whereBetween('created_at', [$start, $end])
-                ->whereNotIn('status_pesanan', ['Dibatalkan'])
-                ->where('id_admin', $id)
-                ->sum('total_pos');
-
-            $booking = TrTransaksi::whereBetween('created_at', [$start, $end])
-                ->whereNotIn('status_sewa', ['Batal', 'Dibatalkan'])
-                ->where('id_admin', $id)
-                ->sum('total_harga');
-
-            $revenuePerKasir[$id] = $fnb + $booking;
+            $booking = $this->reports->bookingSalesQuery($start, $end);
+            $fnb = $this->reports->fnbSalesQuery($start, $end);
+            if ((int) $id === 0) {
+                $booking->whereNull('id_admin');
+                $fnb->whereNull('id_admin');
+            } else {
+                $booking->where('id_admin', $id);
+                $fnb->where('id_admin', $id);
+            }
+            $revenuePerKasir[$id] = (int) $booking->sum('total_harga') + (int) $fnb->sum('total_pos');
         }
-
         arsort($revenuePerKasir);
-
         return array_slice(array_keys($revenuePerKasir), 0, 4);
     }
 
@@ -190,33 +193,56 @@ class PenjualanKasirController extends Controller
 
         $tableData = [];
 
-        $transaksiPos = TrPos::whereBetween('created_at', [$start, $end])
-            ->whereNotIn('status_pesanan', ['Dibatalkan'])
-            ->whereIn('id_admin', $kasirIds)
-            ->get();
-
-        $transaksiBooking = TrTransaksi::whereBetween('created_at', [$start, $end])
-            ->whereNotIn('status_sewa', ['Batal', 'Dibatalkan'])
-            ->whereIn('id_admin', $kasirIds)
-            ->get();
+        $posQuery = $this->reports->fnbSalesQuery($start, $end);
+        $bookingQuery = $this->reports->bookingSalesQuery($start, $end);
+        $ids = array_values(array_filter($kasirIds, fn ($id) => (int) $id !== 0));
+        $includeUnattributed = in_array(0, array_map('intval', $kasirIds), true);
+        $condition = function ($query) use ($ids, $includeUnattributed) {
+            $query->where(function ($scope) use ($ids, $includeUnattributed) {
+                if ($ids) {
+                    $scope->whereIn('id_admin', $ids);
+                }
+                if ($includeUnattributed) {
+                    $ids ? $scope->orWhereNull('id_admin') : $scope->whereNull('id_admin');
+                }
+            });
+        };
+        $condition($posQuery);
+        $condition($bookingQuery);
+        $transaksiPos = $posQuery->get();
+        $transaksiBooking = $bookingQuery->get();
 
         // Urutan tabel ikut urutan kasirIds (= urutan dataset di chart)
         $kasirs = User::whereIn('id_pengguna', $kasirIds)->get()->keyBy('id_pengguna');
 
         foreach ($kasirIds as $id) {
-            $kasir = $kasirs[$id] ?? null;
-            if (!$kasir) continue;
+            $namaKasir = (int) $id === 0
+                ? 'Tidak Teratribusi'
+                : ($kasirs[$id]->nama_pengguna ?? ('Admin #' . $id));
 
-            $fnbKasir = $transaksiPos->where('id_admin', $id)->sum('total_pos');
-            $bookingKasir = $transaksiBooking->where('id_admin', $id)->sum('total_harga');
+            $fnbKasir = (int) $id === 0
+                ? $transaksiPos->whereNull('id_admin')->sum('total_pos')
+                : $transaksiPos->where('id_admin', $id)->sum('total_pos');
+            $bookingKasir = (int) $id === 0
+                ? $transaksiBooking->whereNull('id_admin')->sum('total_harga')
+                : $transaksiBooking->where('id_admin', $id)->sum('total_harga');
             $refundKasir = 0;
 
+            if ($bookingKasir + $fnbKasir === 0) {
+                continue;
+            }
+
             $tableData[] = [
-                'nama'    => $kasir->nama_pengguna,
+                'nama'    => $namaKasir,
                 'booking' => $bookingKasir,
                 'fnb'     => $fnbKasir,
                 'refund'  => $refundKasir,
                 'total'   => $bookingKasir + $fnbKasir - $refundKasir,
+                'jumlah_transaksi' => (int) $id === 0
+                    ? $transaksiBooking->whereNull('id_admin')->count()
+                        + $transaksiPos->whereNull('id_admin')->count()
+                    : $transaksiBooking->where('id_admin', $id)->count()
+                        + $transaksiPos->where('id_admin', $id)->count(),
             ];
         }
 
@@ -246,10 +272,9 @@ class PenjualanKasirController extends Controller
     {
         [$start, $end, $periode] = $this->getDateRange($request);
 
-        $kasirDb = User::where('role', 'admin')->pluck('nama_pengguna', 'id_pengguna')->toArray();
-        $kasirOptions = ['semua' => 'Semua Kasir'] + $kasirDb;
-
         $availableKasirs = $this->getAvailableKasirs($request);
+        $kasirDb = $availableKasirs->pluck('nama_pengguna', 'id_pengguna')->toArray();
+        $kasirOptions = ['semua' => 'Semua Kasir'] + $kasirDb;
 
         // Handler AJAX: tambah 1 baris pembanding ke chart (dipanggil dari card "+")
         if ($request->ajax() && $request->has('add_kasir_id')) {
@@ -275,8 +300,13 @@ class PenjualanKasirController extends Controller
             }
         }
 
-        // Tabel WAJIB ikut kasir yang lagi aktif di chart
-        $tableData = $this->buildTableData($kasirIds, $start, $end);
+        // Tabel total default mencakup semua kasir agar bisa direkonsiliasi
+        // dengan Laporan Transaksi, meskipun grafik hanya menampilkan top 4.
+        // Bila pengguna memilih dataset grafik secara eksplisit, tabel ikut pilihan itu.
+        $tableKasirIds = $request->has('kasir_ids')
+            ? $kasirIds
+            : $availableKasirs->pluck('id_pengguna')->all();
+        $tableData = $this->buildTableData($tableKasirIds, $start, $end);
 
         // Handler AJAX: submit filter (periode/tanggal/nama_kasir berubah)
         if ($request->ajax()) {

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Superadmin;
 
 use App\Http\Controllers\Controller;
+use App\Services\ReportService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use App\Models\MsProduk;
@@ -12,63 +13,14 @@ use Carbon\Carbon;
 
 class ProdukFnbController extends Controller
 {
+    public function __construct(private readonly ReportService $reports) {}
+
     // Palet warna khusus grafik pembanding (Maks 7)
     private $colorPalette = ['#6f42c1', '#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#ec4899', '#8b5cf6'];
 
     private function getDateRange(Request $request): array
     {
-        $periode = $request->input('periode', 'harian');
-
-        if ($periode === 'mingguan') {
-            $minggu = $request->input('minggu', now()->format('Y-\WW'));
-            if (str_contains($minggu, '-W')) {
-                [$year, $week] = explode('-W', $minggu);
-                $start = Carbon::now()->setISODate((int)$year, (int)$week)->startOfWeek();
-                $end   = Carbon::now()->setISODate((int)$year, (int)$week)->endOfWeek();
-            } else {
-                $start = Carbon::now()->startOfWeek();
-                $end   = Carbon::now()->endOfWeek();
-            }
-        } elseif ($periode === 'bulanan') {
-            $bulan = $request->input('bulan', now()->format('Y-m'));
-            try {
-                $start = Carbon::parse($bulan . '-01')->startOfMonth();
-            } catch (\Exception $e) {
-                $start = Carbon::now()->startOfMonth();
-            }
-            $end = $start->copy()->endOfMonth();
-        } else {
-            // Default: Harian / Date Range Input
-            $tanggalInput = $request->input('tanggal') ?? $request->input('rentang_tanggal');
-
-            if ($tanggalInput && str_contains($tanggalInput, ' - ')) {
-                // Custom range multi-hari: granularitas per-tanggal di buildAxes(), jam operasional
-                // tidak relevan di sini karena tiap transaksi tetap masuk ke tanggalnya sendiri.
-                $dates = explode(' - ', $tanggalInput);
-                try {
-                    $start = Carbon::parse(trim($dates[0]))->startOfDay();
-                    $end   = Carbon::parse(trim($dates[1]))->endOfDay();
-                } catch (\Exception $e) {
-                    $start = Carbon::today()->startOfDay();
-                    $end   = Carbon::today()->endOfDay();
-                }
-            } elseif ($tanggalInput) {
-                // Jam operasional 10:00 - 01:00 (lewat tengah malam), jadi end harus nyambung
-                // ke jam 01:59:59 keesokan harinya supaya transaksi jam 00:00-01:00 ikut ke-fetch.
-                try {
-                    $start = Carbon::parse($tanggalInput)->startOfDay();
-                    $end   = Carbon::parse($tanggalInput)->addDay()->setTime(1, 59, 59);
-                } catch (\Exception $e) {
-                    $start = Carbon::today()->startOfDay();
-                    $end   = Carbon::tomorrow()->setTime(1, 59, 59);
-                }
-            } else {
-                $start = Carbon::today()->startOfDay();
-                $end   = Carbon::tomorrow()->setTime(1, 59, 59);
-            }
-        }
-
-        return [$start, $end, $periode];
+        return $this->reports->analyticsDateRange($request, 'harian');
     }
 
     private function buildAxes($start, $end, $periode): array
@@ -77,8 +29,8 @@ class ProdukFnbController extends Controller
         $slots = [];
 
         if ($periode === 'harian') {
-            // Jam operasional: 10:00 - 01:00 (lewat tengah malam)
-            $hours = array_merge(range(10, 23), [0, 1]);
+            // Periode kalender WIB, semua jam 00:00-23:00
+            $hours = range(0, 23);
             foreach ($hours as $i) {
                 $hour = str_pad($i, 2, '0', STR_PAD_LEFT);
                 $labels[] = $hour . ':00';
@@ -117,9 +69,8 @@ class ProdukFnbController extends Controller
         // Agregasi di level Database (Mencegah out of memory)
         $transactions = DB::table('tr_pos_detail')
             ->join('tr_pos', 'tr_pos_detail.id_pos', '=', 'tr_pos.id_pos')
-            ->where('tr_pos.status_pembayaran', 'lunas')
             ->where('tr_pos_detail.id_produk', $produkId)
-            ->whereBetween('tr_pos.struk_created_at', [$start, $end])
+            ->whereIn('tr_pos.id_pos', $this->reports->fnbSalesQuery($start, $end)->select('id_pos'))
             ->select('tr_pos_detail.subtotal', 'tr_pos.struk_created_at')
             ->get();
 
@@ -128,7 +79,7 @@ class ProdukFnbController extends Controller
 
             if ($periode === 'harian') {
                 $key = $dt->format('H');
-                // Abaikan jika transaksi terjadi di luar jam operasional (10:00 - 01:00)
+                // Pastikan titik jam tersedia dalam grafik
                 if (!array_key_exists($key, $slots)) continue;
             } elseif ($periode === 'mingguan') {
                 $key = $dt->dayOfWeekIso;
@@ -194,8 +145,7 @@ class ProdukFnbController extends Controller
         // Ambil Top 4 Produk Terlaris berdasarkan periode yang dipilih
         return DB::table('tr_pos_detail')
             ->join('tr_pos', 'tr_pos_detail.id_pos', '=', 'tr_pos.id_pos')
-            ->where('tr_pos.status_pembayaran', 'lunas')
-            ->whereBetween('tr_pos.struk_created_at', [$start, $end])
+            ->whereIn('tr_pos.id_pos', $this->reports->fnbSalesQuery($start, $end)->select('id_pos'))
             ->whereIn('tr_pos_detail.id_produk', $availableIds)
             ->select('tr_pos_detail.id_produk', DB::raw('SUM(tr_pos_detail.subtotal) as total_revenue'))
             ->groupBy('tr_pos_detail.id_produk')
@@ -209,8 +159,7 @@ class ProdukFnbController extends Controller
     {
         $revenueSub = DB::table('tr_pos_detail')
             ->join('tr_pos', 'tr_pos_detail.id_pos', '=', 'tr_pos.id_pos')
-            ->where('tr_pos.status_pembayaran', 'lunas')
-            ->whereBetween('tr_pos.struk_created_at', [$start, $end])
+            ->whereIn('tr_pos.id_pos', $this->reports->fnbSalesQuery($start, $end)->select('id_pos'))
             ->select(
                 'tr_pos_detail.id_produk',
                 DB::raw('SUM(tr_pos_detail.subtotal) as total'),

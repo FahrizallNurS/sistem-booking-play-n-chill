@@ -9,11 +9,22 @@
     <div class="row align-items-center">
         <div class="col-sm-12">
             <h1 class="font-weight-bold text-dark m-0" style="font-size: 28px; letter-spacing: -0.5px;">Metode Pembayaran</h1>
-            <p class="text-muted mb-0" style="font-size: 14px;">Laporan jenis pembayaran Play N Chill</p>
+            <p class="text-muted mb-0" style="font-size: 14px;">Analisis penjualan lunas berstruk menurut metode pembayaran.</p>
         </div>
     </div>
 </div>
 @stop
+
+@php
+    // Controller tetap memakai nilai database TUNAI. Hanya label UI menjadi Cash.
+    $methodLabel = static fn ($value) => $value === 'TUNAI' ? 'Cash' : $value;
+    $displayChartDatasets = array_map(
+        static fn (array $dataset): array => array_replace($dataset, [
+            'label' => $methodLabel($dataset['label']),
+        ]),
+        $chartDatasets
+    );
+@endphp
 
 @section('content')
 <div class="container-fluid pb-4">
@@ -27,7 +38,7 @@
                 {{-- Kalender Dinamis Seragam dengan Halaman Lain --}}
                 <x-filter-dynamic-date width="col-md-4 col-sm-6" />
                 
-                <x-filter-select name="jenis" label="JENIS PEMBAYARAN" :options="['semua' => 'Semua', 'qris' => 'QRIS', 'tunai' => 'Tunai']" width="col-md-3 col-sm-6"/>
+                <x-filter-select name="jenis" label="JENIS PEMBAYARAN" :options="['semua' => 'Semua', 'qris' => 'QRIS', 'tunai' => 'Cash']" width="col-md-3 col-sm-6"/>
             </x-filter-card>
         </div>
     </div>
@@ -53,7 +64,7 @@
         <div class="col-md-3">
             <div class="pay-card bg-yellow-custom">
                 <div class="title">Most Used Method</div>
-                <div class="value"><span id="summary-most-used-name">{{ $summary['most_used_name'] }}</span> <span class="sub-val" id="summary-most-used-tx">({{ $summary['most_used_tx'] }} tx)</span></div>
+                <div class="value"><span id="summary-most-used-name">{{ $methodLabel($summary['most_used_name']) }}</span> <span class="sub-val" id="summary-most-used-tx">({{ $summary['most_used_tx'] }} tx)</span></div>
                 <i class="fas fa-money-check-alt icon-bg"></i>
             </div>
         </div>
@@ -61,14 +72,14 @@
         <div class="col-md-3">
             <div class="pay-card bg-red-custom">
                 <div class="title">Highest Revenue Method</div>
-                <div class="value" id="summary-highest-rev-name">{{ $summary['highest_rev_name'] }}</div>
+                <div class="value" id="summary-highest-rev-name">{{ $methodLabel($summary['highest_rev_name']) }}</div>
                 <div class="sub-val mt-1" id="summary-highest-rev-amount">(Rp {{ number_format($summary['highest_rev_amount'], 0, ',', '.') }})</div>
                 <i class="fas fa-qrcode icon-bg"></i>
             </div>
         </div>
     </div>
 
-   {{-- BARIS 3: GRAFIK --}}
+    {{-- BARIS 3: GRAFIK --}}
     <div class="row mb-4">
         <div class="col-12">
             <div class="card shadow-sm border-0" style="border-radius: 8px;">
@@ -87,7 +98,7 @@
                         </div>
                         <div class="d-flex align-items-center">
                             <span style="display: inline-block; width: 14px; height: 14px; border-radius: 50%; background-color: #22c55e; margin-right: 8px;"></span>
-                            Tunai
+                            Cash
                         </div>
                     </div>
                 </div>
@@ -97,7 +108,7 @@
                 <div class="card-body">
                     <div class="chart-container" style="position: relative; height:350px; width:100%;">
                         {{-- Menggunakan komponen x-chart agar seragam --}}
-                        <x-chart id="paymentChart" :labels="$chartLabels" :datasets="$chartDatasets" height="350px" :interactive="true" />
+                        <x-chart id="paymentChart" :labels="$chartLabels" :datasets="$displayChartDatasets" height="350px" :interactive="false" />
                     </div>
                 </div>
             </div>
@@ -122,7 +133,7 @@
                         @foreach($tableData as $index => $row)
                         <tr>
                             <td class="py-3 text-muted" style="font-size: 13px;">{{ $index + 1 }}</td>
-                            <td class="py-3 text-dark font-weight-bold" style="font-size: 13px;">{{ $row['metode'] }}</td>
+                            <td class="py-3 text-dark font-weight-bold" style="font-size: 13px;">{{ $methodLabel($row['metode']) }}</td>
                             <td class="py-3 text-muted" style="font-size: 13px;">{{ $row['jml_trx'] }}</td>
                             <td class="py-3 text-muted" style="font-size: 13px;">{{ $row['persentase'] }}</td>
                             <td class="py-3 text-dark font-weight-bold" style="font-size: 13px;">Rp {{ number_format($row['total_pendapatan'], 0, ',', '.') }}</td>
@@ -133,7 +144,7 @@
             </div>
             
             <div class="d-flex justify-content-between align-items-center p-3 border-top bg-white" style="border-radius: 0 0 8px 8px;">
-                <span id="footer-info" class="text-muted" style="font-size: 13px;">Menampilkan 1 hingga {{ count($tableData) }} dari {{ count($tableData) }} entri</span>
+                <span id="footer-info" class="text-muted" style="font-size: 13px;">Menampilkan {{ count($tableData) ? 1 : 0 }} hingga {{ count($tableData) }} dari {{ count($tableData) }} entri</span>
                 <div class="btn-group">
                     <button class="btn btn-sm btn-light border text-muted">Sebelumnya</button>
                     <button class="btn btn-sm btn-primary" style="background-color: #6f42c1; border-color: #6f42c1;">1</button>
@@ -174,6 +185,8 @@
 @section('js')
 <script>
 $(document).ready(function() {
+    const paymentLabel = (method) => method === 'TUNAI' ? 'Cash' : method;
+
     $('.custom-input').css('pointer-events', 'auto').removeAttr('readonly');
 
     $('#filter-form').on('submit', function(e) {
@@ -190,9 +203,9 @@ $(document).ready(function() {
                 // Update 4 Kartu Ringkasan
                 $('#summary-total-trx').text(res.summary.total_trx);
                 $('#summary-total-rev').text('Rp ' + new Intl.NumberFormat('id-ID').format(res.summary.total_revenue));
-                $('#summary-most-used-name').text(res.summary.most_used_name);
+                $('#summary-most-used-name').text(paymentLabel(res.summary.most_used_name));
                 $('#summary-most-used-tx').text('(' + res.summary.most_used_tx + ' tx)');
-                $('#summary-highest-rev-name').text(res.summary.highest_rev_name);
+                $('#summary-highest-rev-name').text(paymentLabel(res.summary.highest_rev_name));
                 $('#summary-highest-rev-amount').text('(Rp ' + new Intl.NumberFormat('id-ID').format(res.summary.highest_rev_amount) + ')');
 
                 // Update Grafik
@@ -201,7 +214,7 @@ $(document).ready(function() {
                     chartInstance.data.labels = res.labels;
                     chartInstance.data.datasets = res.datasets.map(function(item) {
                         return {
-                            label: item.label,
+                            label: paymentLabel(item.label),
                             data: item.data,
                             borderColor: item.color,
                             backgroundColor: 'transparent',
@@ -218,7 +231,13 @@ $(document).ready(function() {
                 // Update Tabel
                 if(res.html !== undefined) {
                     $('#payment-table-body').html(res.html);
-                    $('#footer-info').text('Menampilkan 1 hingga ' + res.total + ' dari ' + res.total + ' entri');
+                    $('#payment-table-body tr td:nth-child(2)').each(function () {
+                        $(this).text(paymentLabel($(this).text().trim()));
+                    });
+                    const total = Number(res.total) || 0;
+                    $('#footer-info').text(total
+                        ? `Menampilkan 1 hingga ${total} dari ${total} entri`
+                        : 'Menampilkan 0 dari 0 entri');
                 }
             }
             
