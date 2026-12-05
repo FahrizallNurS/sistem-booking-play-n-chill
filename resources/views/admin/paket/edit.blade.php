@@ -8,49 +8,64 @@
 
 @section('content')
 
+@php
+    $tipeLabel = ['harian' => 'Harian', 'akhir_pekan' => 'Akhir Pekan', 'liburan' => 'All Day'];
+    $tipeBadge = ['harian' => 'success', 'akhir_pekan' => 'warning', 'liburan' => 'info'];
+    $hapusLama = array_map('intval', (array) old('hapus', []));
+@endphp
+
 @if(session('success'))
-    <div class="alert alert-success">{{ session('success') }}</div>
+    <div class="alert alert-success alert-dismissible">
+        <button type="button" class="close" data-dismiss="alert" aria-label="Tutup">&times;</button>
+        <i class="fas fa-check-circle"></i> {{ session('success') }}
+    </div>
+@endif
+
+@if(session('info'))
+    <div class="alert alert-info alert-dismissible">
+        <button type="button" class="close" data-dismiss="alert" aria-label="Tutup">&times;</button>
+        {{ session('info') }}
+    </div>
 @endif
 
 @if(session('error'))
     <div class="alert alert-danger">{{ session('error') }}</div>
 @endif
 
-{{-- ALERT GLOBAL: selalu tampil di paling atas kalau ada error validasi
-     dari form manapun (Info Paket, Modal Tambah, atau Modal Edit). --}}
-@if($errors->any() || $errors->tambahHarga->any() || $errors->editHarga->any())
-    <div class="alert alert-danger">
-        <i class="fas fa-exclamation-circle"></i>
-        Terjadi kesalahan validasi. Silakan periksa form yang ditandai di bawah.
+{{-- SATU alert error untuk seluruh halaman. Detailnya juga tampil tepat di
+     field / baris yang bermasalah. --}}
+@if($errors->any())
+    <div class="alert alert-danger" id="alertError">
+        <strong><i class="fas fa-exclamation-circle"></i> Perubahan belum disimpan.</strong>
+        Periksa isian berikut:
+        <ul class="mb-0 mt-1">
+            @foreach(array_unique($errors->all()) as $error)
+                <li>{{ $error }}</li>
+            @endforeach
+        </ul>
     </div>
 @endif
 
 {{-- ============================================================ --}}
-{{-- CARD 1: INFO PAKET --}}
+{{-- SATU FORM untuk info paket + semua perubahan harga.            --}}
+{{-- Satu tombol simpan => tidak ada lagi perubahan yang saling     --}}
+{{-- menghapus karena halaman reload.                               --}}
 {{-- ============================================================ --}}
-<div class="card">
-    <div class="card-header bg-light">
-        <h5 class="mb-0"><i class="fas fa-box"></i> Info Paket</h5>
-    </div>
-    <div class="card-body">
+<form id="formPaket" action="{{ route('admin.paket.update', $paket->id_paket) }}" method="POST">
+    @csrf
+    @method('PUT')
 
-        @if($errors->any())
-            <div class="alert alert-danger">
-                <ul class="mb-0">
-                    @foreach($errors->all() as $error)
-                        <li>{{ $error }}</li>
-                    @endforeach
-                </ul>
-            </div>
-        @endif
-
-        <form action="{{ route('admin.paket.update', $paket->id_paket) }}" method="POST">
-            @csrf
-            @method('PUT')
+    {{-- CARD 1: INFO PAKET --}}
+    <div class="card">
+        <div class="card-header bg-light">
+            <h5 class="mb-0"><i class="fas fa-box"></i> Info Paket</h5>
+        </div>
+        <div class="card-body">
 
             <div class="form-group">
-                <label>Sub Kategori Paket</label>
-                <select name="id_sub_kategori_paket" id="sub_kategori_select" class="form-control">
+                <label for="sub_kategori_select">Sub Kategori Paket</label>
+                <select name="id_sub_kategori_paket" id="sub_kategori_select"
+                    class="form-control @error('id_sub_kategori_paket') is-invalid @enderror">
                     <option value="">-- Pilih Sub Kategori --</option>
                     @foreach($subKategoris as $sk)
                         <option value="{{ $sk->id_sub_kategori_paket }}"
@@ -60,272 +75,214 @@
                     @endforeach
                     <option value="__baru__" {{ old('sub_kategori_baru') ? 'selected' : '' }}>+ Tambah Sub Kategori Baru</option>
                 </select>
+                @error('id_sub_kategori_paket')
+                    <div class="invalid-feedback d-block">{{ $message }}</div>
+                @enderror
 
-                <input type="text" name="sub_kategori_baru" id="sub_kategori_baru"
-                    class="form-control mt-2"
+                <input type="text" name="sub_kategori_baru" id="sub_kategori_baru" maxlength="50"
+                    class="form-control mt-2 @error('sub_kategori_baru') is-invalid @enderror"
                     placeholder="Nama sub kategori baru, contoh: PS4 Reguler"
                     value="{{ old('sub_kategori_baru') }}"
                     style="{{ old('sub_kategori_baru') ? '' : 'display:none' }}">
-            </div>
-
-            <div class="form-group">
-                <label>Nama Paket</label>
-                <input type="text" name="nama_paket" class="form-control @error('nama_paket') is-invalid @enderror"
-                    required maxlength="60"
-                    value="{{ old('nama_paket', $paket->nama_paket) }}">
-                @error('nama_paket')
-                    <div class="invalid-feedback">{{ $message }}</div>
+                @error('sub_kategori_baru')
+                    <div class="invalid-feedback d-block">{{ $message }}</div>
                 @enderror
             </div>
 
             <div class="form-group">
-                <label>Deskripsi <small class="text-muted"></small></label>
-                <textarea name="deskripsi_paket" class="form-control" rows="4">{{ old('deskripsi_paket', $paket->deskripsi_paket) }}</textarea>
+                <label for="nama_paket">Nama Paket</label>
+                <input type="text" name="nama_paket" id="nama_paket"
+                    class="form-control @error('nama_paket') is-invalid @enderror"
+                    required maxlength="110"
+                    value="{{ old('nama_paket', $paket->nama_paket) }}">
+                <small class="form-text text-muted text-right"><span id="cntNama">0</span>/110</small>
+                @error('nama_paket')
+                    <div class="invalid-feedback d-block">{{ $message }}</div>
+                @enderror
             </div>
 
             <div class="form-group">
-                <label>Maksimal Orang</label>
-                <input type="number" name="maksimal_orang" class="form-control" min="1"
-                    value="{{ old('maksimal_orang', $paket->maksimal_orang) }}" required>
+                <label for="deskripsi_paket">Deskripsi</label>
+                <textarea name="deskripsi_paket" id="deskripsi_paket" rows="4" maxlength="255"
+                    class="form-control @error('deskripsi_paket') is-invalid @enderror">{{ old('deskripsi_paket', $paket->deskripsi_paket) }}</textarea>
+                <small class="form-text text-muted text-right"><span id="cntDeskripsi">0</span>/255</small>
+                @error('deskripsi_paket')
+                    <div class="invalid-feedback d-block">{{ $message }}</div>
+                @enderror
             </div>
 
-            <div class="form-group">
-                <label>Status</label>
-                <select name="is_active" class="form-control">
-                    <option value="1" {{ old('is_active', $paket->is_active) == 1 ? 'selected' : '' }}>Aktif</option>
-                    <option value="0" {{ old('is_active', $paket->is_active) == 0 ? 'selected' : '' }}>Nonaktif</option>
-                </select>
-            </div>
+            <div class="form-row">
+                <div class="form-group col-md-6">
+                    <label for="maksimal_orang">Maksimal Orang</label>
+                    <input type="number" name="maksimal_orang" id="maksimal_orang" min="1"
+                        class="form-control @error('maksimal_orang') is-invalid @enderror"
+                        value="{{ old('maksimal_orang', $paket->maksimal_orang) }}" required>
+                    @error('maksimal_orang')
+                        <div class="invalid-feedback d-block">{{ $message }}</div>
+                    @enderror
+                </div>
 
-            <div class="d-flex justify-content-end">
-                <a href="{{ route('admin.paket.index') }}" class="btn btn-secondary mr-2">Batal</a>
-                <button type="submit" class="btn btn-primary">Update Info Paket</button>
+                <div class="form-group col-md-6">
+                    <label for="is_active">Status</label>
+                    <select name="is_active" id="is_active" class="form-control @error('is_active') is-invalid @enderror">
+                        <option value="1" {{ old('is_active', $paket->is_active) == 1 ? 'selected' : '' }}>Aktif</option>
+                        <option value="0" {{ old('is_active', $paket->is_active) == 0 ? 'selected' : '' }}>Nonaktif</option>
+                    </select>
+                    @error('is_active')
+                        <div class="invalid-feedback d-block">{{ $message }}</div>
+                    @enderror
+                </div>
             </div>
-        </form>
-    </div>
-</div>
-
-{{-- ============================================================ --}}
-{{-- CARD 2: TABEL PENETAPAN HARGA AKTIF --}}
-{{-- ============================================================ --}}
-<div class="card mt-3">
-    <div class="card-header bg-info">
-    <h3 class="card-title mt-1">📋 Penetapan Harga yang Berlaku Saat Ini</h3>
-    <div class="card-tools">
-            <button type="button" class="btn btn-light btn-sm font-weight-bold" data-toggle="modal" data-target="#modalTambahPenetapan">
-                <i class="fas fa-plus text-primary"></i> Tambah Harga
-            </button>
         </div>
     </div>
 
-    <div class="card-body">
+    {{-- CARD 2: PENETAPAN HARGA (edit langsung di tabel) --}}
+    <div class="card mt-3">
+        <div class="card-header bg-info">
+            <h3 class="card-title mt-1"><i class="fas fa-tags"></i> Harga yang Berlaku Saat Ini</h3>
+        </div>
 
-        @if($errors->tambahHarga->has('kombinasi'))
-            <div class="alert alert-danger">{{ $errors->tambahHarga->first('kombinasi') }}</div>
-        @endif
+        <div class="card-body">
+            <p class="text-muted small mb-3">
+                <i class="fas fa-info-circle"></i>
+                Ubah nominal langsung di tabel, lalu tekan <strong>Simpan Perubahan</strong> di bawah.
+                Harga yang sudah dipakai transaksi tidak ditimpa: perubahannya disimpan sebagai versi baru,
+                sedangkan transaksi lama tetap memakai harga lamanya.
+            </p>
 
-        @if($paket->penetapanHarga->count() > 0)
             <div class="table-responsive">
-                <table class="table table-bordered table-sm table-hover">
+                <table class="table table-bordered table-sm table-hover mb-2" id="tabelHarga">
                     <thead class="thead-light">
                         <tr>
-                            <th width="5%">#</th>
-                            <th>Ruangan</th>
-                            <th>Tipe Hari</th>
-                            <th>Durasi</th>
-                            <th>Harga</th>
-                            <th>SKU</th>
-                            <th width="15%">Aksi</th>
+                            <th style="min-width:190px">Ruangan</th>
+                            <th style="min-width:150px">Tipe Hari</th>
+                            <th style="min-width:90px">Durasi</th>
+                            <th style="min-width:190px">Harga</th>
+                            <th style="min-width:110px">SKU</th>
+                            <th style="width:110px">Aksi</th>
                         </tr>
                     </thead>
-                    <tbody>
-                        @foreach($paket->penetapanHarga as $index => $ph)
-                            @php $sudahDipakai = $ph->transaksis()->exists(); @endphp
-                            <tr>
-                                <td>{{ $index + 1 }}</td>
-                                <td>
-                                    <span class="badge badge-primary">
-                                        {{ $ph->ruangan->nama_ruangan ?? '-' }}
-                                    </span>
-                                </td>
-                                <td>
-                                    @if($ph->tipe_hari == 'harian')
-                                        <span class="badge badge-success">Harian</span>
-                                    @elseif($ph->tipe_hari == 'akhir_pekan')
-                                        <span class="badge badge-warning">Akhir Pekan</span>
-                                    @else
-                                        <span class="badge badge-danger">Liburan</span>
+                    <tbody id="tbodyHarga">
+                        @foreach($paket->penetapanHarga as $ph)
+                            @php
+                                $rid        = $ph->id_penetapan_harga;
+                                $dipakai    = $ph->transaksis_count > 0;
+                                $riwayat    = (bool) ($ph->punya_riwayat ?? false);
+                                $ditandaiHapus = in_array($rid, $hapusLama, true);
+                                $namaRuangan = $ph->ruangan->nama_ruangan ?? '-';
+                                $labelBaris = $namaRuangan . ' · ' . ($tipeLabel[$ph->tipe_hari] ?? $ph->tipe_hari) . ' · ' . $ph->durasi_jam . ' jam';
+                                $errBaris   = $errors->first("harga_existing.$rid");
+                            @endphp
+                            <tr class="row-harga {{ $ditandaiHapus ? 'is-deleted' : '' }}"
+                                data-id="{{ $rid }}"
+                                data-original="{{ $ph->harga }}"
+                                data-used="{{ $dipakai ? 1 : 0 }}"
+                                data-label="{{ $labelBaris }}">
+                                <td class="align-middle">
+                                    <span class="badge badge-primary cell-text">{{ $namaRuangan }}</span>
+                                    @if($dipakai)
+                                        <span class="badge badge-light border"
+                                              title="Sudah dipakai transaksi. Perubahan harga disimpan sebagai versi baru.">
+                                            <i class="fas fa-history"></i> Dipakai transaksi
+                                        </span>
                                     @endif
                                 </td>
-                                <td>{{ $ph->durasi_jam }} jam</td>
-                                <td><strong>Rp {{ number_format($ph->harga, 0, ',', '.') }}</strong></td>
-                                <td>{{ $ph->sku ?? '-' }}</td>
+                                <td class="align-middle">
+                                    <span class="badge badge-{{ $tipeBadge[$ph->tipe_hari] ?? 'secondary' }}">
+                                        {{ $tipeLabel[$ph->tipe_hari] ?? $ph->tipe_hari }}
+                                    </span>
+                                </td>
+                                <td class="align-middle cell-text">{{ $ph->durasi_jam }} jam</td>
                                 <td>
-                                    <button type="button" class="btn btn-info btn-sm btn-edit-inline"
-                                        data-id="{{ $ph->id_penetapan_harga }}"
-                                        data-ruangan="{{ $ph->ruangan->nama_ruangan ?? '-' }}"
-                                        data-tipe-hari="{{ $ph->tipe_hari }}"
-                                        data-durasi="{{ $ph->durasi_jam }}"
-                                        data-harga="{{ $ph->harga }}"
-                                        data-sku="{{ $ph->sku }}">
-                                        <i class="fas fa-edit"></i> Edit
+                                    <div class="input-group input-group-sm">
+                                        <div class="input-group-prepend"><span class="input-group-text">Rp</span></div>
+                                        <input type="text" inputmode="numeric" autocomplete="off"
+                                            name="harga_existing[{{ $rid }}]"
+                                            class="form-control inp-harga {{ $errBaris ? 'is-invalid' : '' }}"
+                                            value="{{ old("harga_existing.$rid", number_format($ph->harga, 0, ',', '.')) }}"
+                                            {{ $ditandaiHapus ? 'readonly' : '' }} required
+                                            aria-label="Harga {{ $labelBaris }}">
+                                    </div>
+                                    <div class="field-hint d-none"></div>
+                                    @if($errBaris)
+                                        <div class="field-error">{{ $errBaris }}</div>
+                                    @endif
+                                </td>
+                                <td class="align-middle cell-text">{{ $ph->sku ?? '-' }}</td>
+                                <td class="align-middle text-nowrap">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm btn-reset d-none" title="Kembalikan ke harga semula">
+                                        <i class="fas fa-undo"></i>
                                     </button>
 
-                                    @if($sudahDipakai)
-                                        <button class="btn btn-secondary btn-sm" disabled title="Tidak bisa dihapus (ada transaksi)">
-                                            <i class="fas fa-lock"></i>
+                                    @if($dipakai)
+                                        <button type="button" class="btn btn-light btn-sm border" disabled
+                                            title="Tidak bisa dihapus: sudah dipakai transaksi">
+                                            <i class="fas fa-lock text-muted"></i>
+                                        </button>
+                                    @elseif($riwayat)
+                                        <button type="button" class="btn btn-light btn-sm border" disabled
+                                            title="Tidak bisa dihapus: punya riwayat versi lama. Ubah nominalnya saja.">
+                                            <i class="fas fa-lock text-muted"></i>
                                         </button>
                                     @else
-                                        <form action="{{ route('admin.paket.penetapan.destroy', $ph->id_penetapan_harga) }}"
-                                            method="POST" class="d-inline form-hapus-penetapan">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="btn btn-danger btn-sm">
-                                                <i class="fas fa-trash"></i>
-                                            </button>
-                                        </form>
+                                        <input type="hidden" name="hapus[]" value="{{ $rid }}" class="hapus-input"
+                                            {{ $ditandaiHapus ? '' : 'disabled' }}>
+                                        <button type="button" class="btn btn-outline-danger btn-sm btn-toggle-hapus"
+                                            title="{{ $ditandaiHapus ? 'Batalkan hapus' : 'Hapus baris ini saat disimpan' }}">
+                                            <i class="fas {{ $ditandaiHapus ? 'fa-undo' : 'fa-trash' }}"></i>
+                                        </button>
                                     @endif
                                 </td>
                             </tr>
                         @endforeach
+
+                        <tr id="rowKosong" class="{{ $paket->penetapanHarga->count() ? 'd-none' : '' }}">
+                            <td colspan="6" class="text-center text-muted py-3">
+                                <i class="fas fa-exclamation-triangle text-warning"></i>
+                                Belum ada harga untuk paket ini. Klik "Tambah Harga" untuk membuat baris baru.
+                            </td>
+                        </tr>
                     </tbody>
                 </table>
             </div>
-        @else
-            <div class="alert alert-warning mb-0">
-                <i class="fas fa-exclamation-triangle"></i>
-                Belum ada penetapan harga untuk paket ini. Silakan klik "Tambah Harga".
-            </div>
-        @endif
 
-{{-- ============================================================ --}}
-{{-- MODAL: TAMBAH PENETAPAN HARGA BARU --}}
-{{-- ============================================================ --}}
-<div class="modal fade" id="modalTambahPenetapan" tabindex="-1" role="dialog" aria-hidden="true">
-    <div class="modal-dialog" role="document">
-        <div class="modal-content">
-            <form action="{{ route('admin.paket.penetapan.storeModal', $paket->id_paket) }}" method="POST">
-                @csrf
-                <div class="modal-header bg-primary text-white">
-                    <h5 class="modal-title">Tambah Harga Baru</h5>
-                    <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
-                        <span aria-hidden="true">&times;</span>
-                    </button>
-                </div>
-                <div class="modal-body">
-                    <div class="form-group">
-                        <label>Ruangan</label>
-                        <select name="id_ruangan" class="form-control @error('id_ruangan', 'tambahHarga') is-invalid @enderror" required>
-                            <option value="">-- Pilih Ruangan --</option>
-                            @foreach($ruangans as $r)
-                                <option value="{{ $r->id_ruangan }}" {{ old('id_ruangan') == $r->id_ruangan ? 'selected' : '' }}>
-                                    {{ $r->nama_ruangan }} ({{ $r->kategori }})
-                                </option>
-                            @endforeach
-                        </select>
-                        @error('id_ruangan', 'tambahHarga')
-                            <div class="invalid-feedback d-block">{{ $message }}</div>
-                        @enderror
-                    </div>
-
-                    <div class="form-group">
-                        <label>Tipe Hari</label>
-                        <select name="tipe_hari" class="form-control @error('tipe_hari', 'tambahHarga') is-invalid @enderror" required>
-                            <option value="">-- Pilih Hari --</option>
-                            <option value="harian" {{ old('tipe_hari') === 'harian' ? 'selected' : '' }}>Harian (Senin - Kamis)</option>
-                            <option value="akhir_pekan" {{ old('tipe_hari') === 'akhir_pekan' ? 'selected' : '' }}>Akhir Pekan (Jumat - Minggu)</option>
-                            <option value="liburan" {{ old('tipe_hari') === 'liburan' ? 'selected' : '' }}>All Day (Senin - Minggu)</option>
-                        </select>
-                        @error('tipe_hari', 'tambahHarga')
-                            <div class="invalid-feedback d-block">{{ $message }}</div>
-                        @enderror
-                    </div>
-
-                    <div class="form-group">
-                        <label>Durasi (Jam)</label>
-                        <input type="number" name="durasi_jam"
-                            class="form-control @error('durasi_jam', 'tambahHarga') is-invalid @enderror"
-                            min="1" value="{{ old('durasi_jam') }}" required>
-                        @error('durasi_jam', 'tambahHarga')
-                            <div class="invalid-feedback d-block">{{ $message }}</div>
-                        @enderror
-                    </div>
-
-                    <div class="form-group">
-                        <label>Harga (Rp)</label>
-                        <input type="text" inputmode="numeric" name="harga"
-                            class="form-control input-format-rupiah @error('harga', 'tambahHarga') is-invalid @enderror"
-                            value="{{ old('harga') }}" required>
-                        @error('harga', 'tambahHarga')
-                            <div class="invalid-feedback d-block">{{ $message }}</div>
-                        @enderror
-                    </div>
-
-                    <div class="form-group mb-0">
-                        <label>SKU</label>
-                        <input type="text" name="sku" maxlength="10"
-                            class="form-control @error('sku', 'tambahHarga') is-invalid @enderror"
-                            value="{{ old('sku') }}" required>
-                        @error('sku', 'tambahHarga')
-                            <div class="invalid-feedback d-block">{{ $message }}</div>
-                        @enderror
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
-                    <button type="submit" class="btn btn-primary">Simpan</button>
-                </div>
-            </form>
+            <button type="button" id="btnTambahBaris" class="btn btn-outline-primary btn-sm">
+                <i class="fas fa-plus"></i> Tambah Harga
+            </button>
         </div>
     </div>
-</div>
 
+    {{-- BAR SIMPAN (menempel di bawah layar) --}}
+    <div class="save-bar" id="saveBar">
+        <div id="saveStatus" class="save-status">
+            <i class="fas fa-check-circle text-success"></i> Tidak ada perubahan
+        </div>
+        <div>
+            <a href="{{ route('admin.paket.index') }}" class="btn btn-outline-secondary">Kembali</a>
+            <button type="submit" id="btnSimpan" class="btn btn-primary" disabled>
+                <i class="fas fa-save"></i> Simpan Perubahan
+            </button>
+        </div>
+    </div>
+</form>
 
-{{-- ============================================================ --}}
-{{-- MODAL: EDIT PENETAPAN HARGA (Harga saja, Ruangan/Tipe Hari/SKU read-only) --}}
-{{-- ============================================================ --}}
-<div class="modal fade" id="modalEditPenetapan" tabindex="-1" role="dialog" aria-hidden="true">
-    <div class="modal-dialog" role="document">
+{{-- MODAL KONFIRMASI: ringkasan perubahan harga sebelum benar-benar disimpan --}}
+<div class="modal fade" id="modalKonfirmasi" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg" role="document">
         <div class="modal-content">
-            <form id="formEditPenetapan" method="POST">
-                @csrf
-                @method('PATCH')
-                {{-- Dipakai buat tau baris mana yang lagi diedit kalau validasi
-                     gagal & halaman reload (lihat script DOMContentLoaded di bawah). --}}
-                <input type="hidden" name="id_penetapan_harga" id="modalEditIdField">
-
-                <div class="modal-header bg-info text-white">
-                    <h5 class="modal-title">Edit Harga</h5>
-                    <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
-                        <span aria-hidden="true">&times;</span>
-                    </button>
-                </div>
-                <div class="modal-body">
-                    <div class="alert alert-light border">
-                        <strong>Ruangan:</strong> <span id="modalEditRuangan"></span><br>
-                        <strong>Tipe Hari:</strong> <span id="modalEditTipeHariLabel"></span><br>
-                        <strong>Durasi:</strong> <span id="modalEditDurasi"></span> jam
-                    </div>
-
-                    <div class="form-group">
-                        <label>Harga Baru (Rp)</label>
-                        <input type="text" inputmode="numeric" name="harga" id="modalEditHarga"
-                            class="form-control @error('harga', 'editHarga') is-invalid @enderror" required>
-                        @error('harga', 'editHarga')
-                            <div class="invalid-feedback d-block">{{ $message }}</div>
-                        @enderror
-                    </div>
-
-                    <div class="form-group mb-0">
-                        <label>SKU (Tidak dapat diubah)</label>
-                        <input type="text" id="modalEditSku" class="form-control bg-light" readonly>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
-                    <button type="submit" class="btn btn-info">Update Harga</button>
-                </div>
-            </form>
+            <div class="modal-header">
+                <h5 class="modal-title">Konfirmasi perubahan harga</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Tutup">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div id="ringkasanPerubahan"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Periksa lagi</button>
+                <button type="button" class="btn btn-primary" id="btnKonfirmasiSimpan">Ya, simpan</button>
+            </div>
         </div>
     </div>
 </div>
@@ -334,90 +291,384 @@
 
 @section('css')
 <style>
-    .fade-out-row {
-        transition: opacity 0.35s ease, transform 0.35s ease;
-        opacity: 0;
-        transform: translateX(16px);
+    .row-harga.is-changed td { background: #fff9e6; }
+    .row-harga.is-deleted td { background: #fdf0f0; }
+    .row-harga.is-deleted .cell-text,
+    .row-harga.is-deleted .inp-harga { text-decoration: line-through; opacity: .65; }
+    .row-baru td { background: #eef6ff; vertical-align: top; }
+
+    .field-error { color: #dc3545; font-size: .8rem; margin-top: .25rem; }
+    .field-hint  { color: #138496; font-size: .8rem; margin-top: .25rem; }
+
+    .save-bar {
+        position: sticky; bottom: 0; z-index: 1020;
+        display: flex; justify-content: space-between; align-items: center;
+        flex-wrap: wrap; gap: .75rem;
+        margin-top: 1rem; padding: .75rem 1rem;
+        background: #fff; border: 1px solid #dee2e6; border-radius: .25rem;
+        box-shadow: 0 -4px 12px rgba(0, 0, 0, .06);
     }
+    .save-bar.is-dirty { border-color: #ffc107; background: #fffdf5; }
+    .save-status { font-size: .95rem; }
+
+    .ringkasan-item { padding: .4rem 0; border-bottom: 1px solid #eee; }
+    .ringkasan-item:last-child { border-bottom: 0; }
 </style>
 @stop
 
-    @section('js')
+@section('js')
 <script>
-    const subKategoriSelect = document.getElementById('sub_kategori_select');
-    const subKategoriBaruInput = document.getElementById('sub_kategori_baru');
+(function () {
+    // ---------- Data dari server ----------
+    const RUANGANS = @json($ruangans->map(fn ($r) => ['id' => $r->id_ruangan, 'nama' => $r->nama_ruangan . ' (' . $r->kategori . ')'])->values());
+    const TIPE_HARI = [
+        { v: 'harian',      t: 'Harian (Sen–Kam)' },
+        { v: 'akhir_pekan', t: 'Akhir Pekan (Jum–Min)' },
+        { v: 'liburan',     t: 'All Day (Sen–Min)' },
+    ];
+    const OLD_BARU = @json(old('baru', []));
+    const ERRORS = @json($errors->messages());
+    const ADA_ERROR = @json($errors->any());
 
+    const form = document.getElementById('formPaket');
+    const tbody = document.getElementById('tbodyHarga');
+    const rowKosong = document.getElementById('rowKosong');
+    const btnSimpan = document.getElementById('btnSimpan');
+    const saveBar = document.getElementById('saveBar');
+    const saveStatus = document.getElementById('saveStatus');
+
+    let submitting = false;
+    let confirmed = false;
+
+    // ---------- Util ----------
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const digits = s => String(s ?? '').replace(/\D/g, '');
+    const fmt = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    const rp = n => 'Rp ' + fmt(n);
+    const firstErr = key => (ERRORS[key] && ERRORS[key][0]) ? ERRORS[key][0] : '';
+    const errHtml = m => m ? `<div class="field-error">${esc(m)}</div>` : '';
+
+    // Format rupiah otomatis (titik ribuan) sambil menjaga posisi kursor.
+    function bindRupiah(input) {
+        input.addEventListener('input', function () {
+            const pos = this.selectionStart;
+            const digitsBefore = this.value.slice(0, pos).replace(/\D/g, '').length;
+            let d = digits(this.value).replace(/^0+(?=\d)/, '').slice(0, 9);
+            this.value = d === '' ? '' : fmt(d);
+
+            let seen = 0, np = 0;
+            while (np < this.value.length && seen < digitsBefore) {
+                if (/\d/.test(this.value[np])) seen++;
+                np++;
+            }
+            this.setSelectionRange(np, np);
+        });
+    }
+
+    // ---------- Sub kategori baru ----------
+    const subSelect = document.getElementById('sub_kategori_select');
+    const subBaru = document.getElementById('sub_kategori_baru');
     function toggleSubKategoriBaru() {
-        if (subKategoriSelect.value === '__baru__') {
-            subKategoriBaruInput.style.display = 'block';
-            subKategoriSelect.name = '';
+        if (subSelect.value === '__baru__') {
+            subBaru.style.display = 'block';
+            subSelect.name = '';
         } else {
-            subKategoriBaruInput.style.display = 'none';
-            subKategoriBaruInput.value = '';
-            subKategoriSelect.name = 'id_sub_kategori_paket';
+            subBaru.style.display = 'none';
+            subBaru.value = '';
+            subSelect.name = 'id_sub_kategori_paket';
+        }
+    }
+    subSelect.addEventListener('change', function () { toggleSubKategoriBaru(); refresh(); });
+    toggleSubKategoriBaru();
+
+    // ---------- Counter karakter ----------
+    const namaEl = document.getElementById('nama_paket');
+    const deskEl = document.getElementById('deskripsi_paket');
+    const cntNama = document.getElementById('cntNama');
+    const cntDesk = document.getElementById('cntDeskripsi');
+    function updateCounters() {
+        cntNama.textContent = namaEl.value.length;
+        cntDesk.textContent = deskEl.value.length;
+    }
+
+    // ---------- Deteksi perubahan info paket ----------
+    const infoFields = ['sub_kategori_select', 'sub_kategori_baru', 'nama_paket', 'deskripsi_paket', 'maksimal_orang', 'is_active']
+        .map(id => document.getElementById(id));
+    const infoState = () => JSON.stringify(infoFields.map(el => el.value));
+    const infoAwal = infoState();
+    infoFields.forEach(el => {
+        el.addEventListener('input', refresh);
+        el.addEventListener('change', refresh);
+    });
+
+    // ---------- Baris harga yang sudah ada ----------
+    function setupRowExisting(tr) {
+        const input = tr.querySelector('.inp-harga');
+        const btnReset = tr.querySelector('.btn-reset');
+        const btnHapus = tr.querySelector('.btn-toggle-hapus');
+        const hapusInput = tr.querySelector('.hapus-input');
+
+        bindRupiah(input);
+        input.addEventListener('input', () => { updateRow(tr); refresh(); });
+
+        btnReset.addEventListener('click', () => {
+            input.value = fmt(tr.dataset.original);
+            updateRow(tr);
+            refresh();
+        });
+
+        if (btnHapus) {
+            btnHapus.addEventListener('click', () => {
+                const nowDeleted = !tr.classList.contains('is-deleted');
+                tr.classList.toggle('is-deleted', nowDeleted);
+                hapusInput.disabled = !nowDeleted;
+                input.readOnly = nowDeleted;
+                btnHapus.querySelector('i').className = 'fas ' + (nowDeleted ? 'fa-undo' : 'fa-trash');
+                btnHapus.title = nowDeleted ? 'Batalkan hapus' : 'Hapus baris ini saat disimpan';
+                updateRow(tr);
+                refresh();
+            });
+        }
+        updateRow(tr);
+    }
+
+    function updateRow(tr) {
+        const input = tr.querySelector('.inp-harga');
+        const hint = tr.querySelector('.field-hint');
+        const deleted = tr.classList.contains('is-deleted');
+        const original = Number(tr.dataset.original);
+        const used = tr.dataset.used === '1';
+        const raw = digits(input.value);
+        const changed = !deleted && raw !== '' && Number(raw) !== original;
+
+        tr.classList.toggle('is-changed', changed);
+        tr.querySelector('.btn-reset').classList.toggle('d-none', !changed);
+
+        if (changed) {
+            hint.classList.remove('d-none');
+            hint.textContent = used
+                ? `Disimpan sebagai versi baru. Transaksi lama tetap memakai ${rp(original)}.`
+                : `Sebelumnya ${rp(original)}.`;
+        } else if (deleted) {
+            hint.classList.remove('d-none');
+            hint.textContent = 'Akan dihapus saat disimpan.';
+        } else {
+            hint.classList.add('d-none');
+            hint.textContent = '';
         }
     }
 
-    subKategoriSelect.addEventListener('change', toggleSubKategoriBaru);
+    // ---------- Baris harga baru ----------
+    let nextIndex = 0;
 
-    const TIPE_HARI_LABEL = { harian: 'Harian', akhir_pekan: 'Akhir Pekan', liburan: 'Liburan' };
+    function baruRowHtml(i, v, e) {
+        v = v || {}; e = e || {};
+        const opsiRuangan = '<option value="">-- Pilih --</option>' + RUANGANS.map(r =>
+            `<option value="${esc(r.id)}" ${String(v.id_ruangan) === String(r.id) ? 'selected' : ''}>${esc(r.nama)}</option>`).join('');
+        const opsiTipe = '<option value="">-- Pilih --</option>' + TIPE_HARI.map(t =>
+            `<option value="${t.v}" ${v.tipe_hari === t.v ? 'selected' : ''}>${esc(t.t)}</option>`).join('');
 
-    // Format Rupiah untuk Modal
-    document.querySelectorAll('#modalEditHarga, .input-format-rupiah').forEach(input => {
-        input.addEventListener('input', function (e) {
-            this.value = this.value.replace(/[^\d.]/g, '');
+        return `
+        <tr class="row-baru" data-index="${i}">
+            <td>
+                <span class="badge badge-primary mb-1">Baru</span>
+                <select name="baru[${i}][id_ruangan]" class="form-control form-control-sm ${e.id_ruangan ? 'is-invalid' : ''}" required>${opsiRuangan}</select>
+                ${errHtml(e.id_ruangan)}
+            </td>
+            <td>
+                <select name="baru[${i}][tipe_hari]" class="form-control form-control-sm ${e.tipe_hari ? 'is-invalid' : ''}" required>${opsiTipe}</select>
+                ${errHtml(e.tipe_hari)}
+            </td>
+            <td>
+                <div class="input-group input-group-sm">
+                    <input type="number" min="1" name="baru[${i}][durasi_jam]" class="form-control ${e.durasi_jam ? 'is-invalid' : ''}"
+                        value="${esc(v.durasi_jam || '')}" required style="min-width:60px">
+                    <div class="input-group-append"><span class="input-group-text">jam</span></div>
+                </div>
+                ${errHtml(e.durasi_jam)}
+            </td>
+            <td>
+                <div class="input-group input-group-sm">
+                    <div class="input-group-prepend"><span class="input-group-text">Rp</span></div>
+                    <input type="text" inputmode="numeric" autocomplete="off" name="baru[${i}][harga]"
+                        class="form-control inp-harga-baru ${e.harga ? 'is-invalid' : ''}" value="${esc(v.harga || '')}" required>
+                </div>
+                ${errHtml(e.harga)}
+            </td>
+            <td>
+                <input type="text" maxlength="10" name="baru[${i}][sku]" placeholder="SKU"
+                    class="form-control form-control-sm ${e.sku ? 'is-invalid' : ''}" value="${esc(v.sku || '')}" required>
+                ${errHtml(e.sku)}
+            </td>
+            <td class="text-nowrap">
+                <button type="button" class="btn btn-outline-danger btn-sm btn-hapus-baru" title="Buang baris ini">
+                    <i class="fas fa-times"></i>
+                </button>
+            </td>
+        </tr>`;
+    }
+
+    function tambahBaris(i, v, e, fokus) {
+        rowKosong.insertAdjacentHTML('beforebegin', baruRowHtml(i, v, e));
+        const tr = rowKosong.previousElementSibling;
+        bindRupiah(tr.querySelector('.inp-harga-baru'));
+        tr.querySelectorAll('input, select').forEach(el => {
+            el.addEventListener('input', refresh);
+            el.addEventListener('change', refresh);
         });
+        tr.querySelector('.btn-hapus-baru').addEventListener('click', () => { tr.remove(); refresh(); });
+        if (fokus) tr.querySelector('select').focus();
+    }
+
+    document.getElementById('btnTambahBaris').addEventListener('click', () => {
+        tambahBaris(nextIndex++, {}, {}, true);
+        refresh();
     });
 
-    // Populate data ke Modal Edit
-    document.querySelectorAll('.btn-edit-inline').forEach(btn => {
-        btn.addEventListener('click', function () {
-            const id = this.dataset.id;
-            document.getElementById('formEditPenetapan').action = `/admin/paket/penetapan/${id}`;
-            document.getElementById('modalEditIdField').value = id;
-            document.getElementById('modalEditRuangan').textContent = this.dataset.ruangan;
-            document.getElementById('modalEditTipeHariLabel').textContent = TIPE_HARI_LABEL[this.dataset.tipeHari] || this.dataset.tipeHari;
-            document.getElementById('modalEditDurasi').textContent = this.dataset.durasi;
-            document.getElementById('modalEditHarga').value = this.dataset.harga;
-            document.getElementById('modalEditSku').value = this.dataset.sku;
-            $('#modalEditPenetapan').modal('show');
-        });
-    });
+    // ---------- Kumpulkan perubahan ----------
+    function collectChanges() {
+        const ubah = [], hapus = [], baru = [];
 
-    // Fade Out saat Hapus
-    document.querySelectorAll('.form-hapus-penetapan').forEach(form => {
-        form.addEventListener('submit', function (e) {
-            if (!confirm('Hapus penetapan harga ini?')) {
-                e.preventDefault();
+        tbody.querySelectorAll('tr.row-harga').forEach(tr => {
+            const label = tr.dataset.label;
+            const original = Number(tr.dataset.original);
+            const used = tr.dataset.used === '1';
+            if (tr.classList.contains('is-deleted')) {
+                hapus.push({ label, original });
                 return;
             }
-            e.preventDefault();
-            const row = this.closest('tr');
-            row.classList.add('fade-out-row');
-            setTimeout(() => this.submit(), 350);
-        });
-    });
-
-    // Repopulasi saat load awal atau error validasi
-    window.addEventListener('DOMContentLoaded', function () {
-        toggleSubKategoriBaru();
-
-        // Buka modal Tambah Harga lagi kalau errornya dari situ
-        @if($errors->tambahHarga->any())
-            $('#modalTambahPenetapan').modal('show');
-        @endif
-
-        // Buka modal Edit Harga lagi kalau errornya dari situ, dan
-        // repopulate Ruangan/Tipe Hari/Durasi/SKU dari baris yang sama
-        // (idnya dikirim balik lewat old('id_penetapan_harga')).
-        @if($errors->editHarga->any() && old('id_penetapan_harga'))
-            const targetBtn = document.querySelector('.btn-edit-inline[data-id="{{ old('id_penetapan_harga') }}"]');
-            if (targetBtn) {
-                targetBtn.click();
-                // Override harga pakai input terakhir yang gagal, bukan harga lama
-                document.getElementById('modalEditHarga').value = @json(old('harga'));
+            const raw = digits(tr.querySelector('.inp-harga').value);
+            if (raw !== '' && Number(raw) !== original) {
+                ubah.push({ label, original, baru: Number(raw), used });
             }
-        @endif
+        });
+
+        tbody.querySelectorAll('tr.row-baru').forEach(tr => {
+            const sel = tr.querySelectorAll('select');
+            const ruangan = sel[0].selectedOptions[0] ? sel[0].selectedOptions[0].textContent : '';
+            const tipe = sel[1].selectedOptions[0] ? sel[1].selectedOptions[0].textContent : '';
+            const durasi = tr.querySelector('input[type=number]').value;
+            const harga = digits(tr.querySelector('.inp-harga-baru').value);
+            baru.push({ label: [ruangan, tipe, durasi ? durasi + ' jam' : ''].filter(x => x && !x.startsWith('--')).join(' · ') || 'Baris baru', harga: Number(harga || 0) });
+        });
+
+        return { ubah, hapus, baru };
+    }
+
+    // ---------- Status & tombol simpan ----------
+    function refresh() {
+        const ch = collectChanges();
+        const infoBerubah = infoState() !== infoAwal;
+        const adaHarga = ch.ubah.length + ch.hapus.length + ch.baru.length > 0;
+        const dirty = ADA_ERROR || infoBerubah || adaHarga;
+
+        rowKosong.classList.toggle('d-none', tbody.querySelectorAll('tr.row-harga, tr.row-baru').length > 0);
+
+        const bagian = [];
+        if (infoBerubah) bagian.push('info paket');
+        if (ch.ubah.length) bagian.push(`${ch.ubah.length} harga diubah`);
+        if (ch.baru.length) bagian.push(`${ch.baru.length} harga baru`);
+        if (ch.hapus.length) bagian.push(`${ch.hapus.length} harga dihapus`);
+
+        saveBar.classList.toggle('is-dirty', dirty);
+        btnSimpan.disabled = !dirty || submitting;
+
+        if (!dirty) {
+            saveStatus.innerHTML = '<i class="fas fa-check-circle text-success"></i> Tidak ada perubahan';
+        } else {
+            saveStatus.innerHTML = '<i class="fas fa-pen text-warning"></i> <strong>Ada perubahan yang belum disimpan</strong>'
+                + (bagian.length ? ` <span class="text-muted">(${esc(bagian.join(', '))})</span>` : '');
+        }
+        return dirty;
+    }
+
+    // Peringatan kalau halaman ditutup / pindah dengan perubahan belum disimpan.
+    window.addEventListener('beforeunload', function (e) {
+        if (!submitting && refresh()) {
+            e.preventDefault();
+            e.returnValue = '';
+        }
     });
+
+    // ---------- Submit + konfirmasi ----------
+    function buatRingkasan(ch) {
+        let html = '';
+        const adaVersiBaru = ch.ubah.some(x => x.used);
+
+        ch.ubah.forEach(x => {
+            html += `<div class="ringkasan-item"><strong>${esc(x.label)}</strong><br>
+                ${rp(x.original)} <i class="fas fa-arrow-right text-muted"></i> <strong>${rp(x.baru)}</strong>
+                ${x.used ? '<span class="badge badge-warning ml-1">versi baru</span>' : ''}</div>`;
+        });
+        ch.baru.forEach(x => {
+            html += `<div class="ringkasan-item"><span class="badge badge-primary">Baru</span> <strong>${esc(x.label)}</strong>
+                — ${rp(x.harga)}</div>`;
+        });
+        ch.hapus.forEach(x => {
+            html += `<div class="ringkasan-item"><span class="badge badge-danger">Dihapus</span> <strong>${esc(x.label)}</strong>
+                — ${rp(x.original)}</div>`;
+        });
+        if (adaVersiBaru) {
+            html += `<p class="text-muted small mt-3 mb-0"><i class="fas fa-info-circle"></i>
+                Baris bertanda "versi baru" sudah dipakai transaksi. Harga lamanya tetap tersimpan sebagai riwayat,
+                dan transaksi yang sudah ada tidak berubah.</p>`;
+        }
+        return html;
+    }
+
+    function kunciSubmit() {
+        submitting = true;
+        btnSimpan.disabled = true;
+        btnSimpan.innerHTML = '<span class="spinner-border spinner-border-sm" role="status"></span> Menyimpan...';
+    }
+
+    form.addEventListener('submit', function (e) {
+        if (submitting) { e.preventDefault(); return; }
+
+        const ch = collectChanges();
+        const adaHarga = ch.ubah.length + ch.hapus.length + ch.baru.length > 0;
+
+        if (adaHarga && !confirmed) {
+            e.preventDefault();
+            document.getElementById('ringkasanPerubahan').innerHTML = buatRingkasan(ch);
+            $('#modalKonfirmasi').modal('show');
+            return;
+        }
+        kunciSubmit();
+    });
+
+    document.getElementById('btnKonfirmasiSimpan').addEventListener('click', function () {
+        confirmed = true;
+        $('#modalKonfirmasi').modal('hide');
+        if (form.requestSubmit) { form.requestSubmit(); } else { kunciSubmit(); form.submit(); }
+    });
+
+    // ---------- Inisialisasi ----------
+    tbody.querySelectorAll('tr.row-harga').forEach(setupRowExisting);
+
+    // Pulihkan baris baru kalau validasi server gagal (input tidak hilang).
+    const idxLama = Object.keys(OLD_BARU).map(Number).sort((a, b) => a - b);
+    idxLama.forEach(i => {
+        tambahBaris(i, OLD_BARU[i], {
+            id_ruangan: firstErr(`baru.${i}.id_ruangan`),
+            tipe_hari:  firstErr(`baru.${i}.tipe_hari`),
+            durasi_jam: firstErr(`baru.${i}.durasi_jam`),
+            harga:      firstErr(`baru.${i}.harga`),
+            sku:        firstErr(`baru.${i}.sku`),
+        }, false);
+    });
+    nextIndex = idxLama.length ? idxLama[idxLama.length - 1] + 1 : 0;
+
+    namaEl.addEventListener('input', updateCounters);
+    deskEl.addEventListener('input', updateCounters);
+    updateCounters();
+    refresh();
+
+    // Kalau ada error, arahkan pandangan ke yang pertama bermasalah.
+    if (ADA_ERROR) {
+        const target = document.querySelector('.is-invalid, .field-error');
+        if (target) target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+})();
 </script>
 @stop

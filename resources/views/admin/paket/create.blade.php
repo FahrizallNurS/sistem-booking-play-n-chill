@@ -60,7 +60,7 @@
 
             <div class="form-group">
                 <label>Deskripsi <small class="text-muted"></small></label>
-                <textarea name="deskripsi_paket" class="form-control" rows="4"
+                <textarea name="deskripsi_paket" class="form-control" rows="4" maxlength="255"
                     placeholder="AC & WiFi&#10;PS5 Terbaru&#10;Sofa Nyaman">{{ old('deskripsi_paket') }}</textarea>
             </div>
 
